@@ -1,6 +1,17 @@
 import { io, type Socket } from 'socket.io-client';
 
-export const socket: Socket = io('/', {
+/**
+ * Backend origin for API & Socket.IO.
+ * Empty string uses same-origin (localhost / Render single-host deploy).
+ * On Vercel, set VITE_SERVER_URL=https://<your-backend>.onrender.com for multi-device multiplayer.
+ */
+export const API_BASE = (import.meta.env.VITE_SERVER_URL ?? '').trim().replace(/\/+$/, '');
+
+export function apiUrl(path: string): string {
+  return `${API_BASE}${path}`;
+}
+
+export const socket: Socket = io(API_BASE || '/', {
   autoConnect: true,
   transports: ['websocket', 'polling'],
   reconnection: true,
@@ -19,7 +30,7 @@ export function emitAck<T = { ok: boolean; error?: string }>(
     const timer = setTimeout(() => {
       if (settled) return;
       settled = true;
-      resolve({ ok: false, error: 'Kết nối tạm gián đoạn, vui lòng thử lại.' } as T);
+      resolve({ ok: false, error: 'Không kết nối được tới máy chủ phòng chơi (kiểm tra VITE_SERVER_URL hoặc server).' } as T);
     }, timeoutMs);
 
     const done = (res: T) => {

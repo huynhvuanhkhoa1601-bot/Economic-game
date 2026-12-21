@@ -49,6 +49,7 @@ import type {
 } from '@shared/types';
 import { PHASE_LABELS, t } from '../i18n';
 import type { ActionDispatcher } from '../localEngine';
+import { apiUrl } from '../socket';
 import {
   DinerAvatar,
   KolbCycleStrip,
@@ -120,7 +121,7 @@ export function HostDashboard({
   }, [snapshot.roundHistory.length]);
 
   useEffect(() => {
-    fetch('/api/health')
+    fetch(apiUrl('/api/health'))
       .then((r) => r.json())
       .then((d) => {
         if (Array.isArray(d?.lanIps) && d.lanIps.length > 0) setLanIp(d.lanIps[0]);

@@ -22,7 +22,7 @@ import { PlayerView } from './components/PlayerView';
 import { HowToPlayModal, ScienceDrawer } from './components/SharedPanels';
 import { t, UI_COPY } from './i18n';
 import { LocalMarketEngine, type ActionDispatcher } from './localEngine';
-import { emitAck, socket } from './socket';
+import { apiUrl, emitAck, socket } from './socket';
 
 interface RoomInfoPreview {
   roomCode: string;
@@ -189,7 +189,7 @@ export function App() {
       return;
     }
     if (!snapshot) return;
-    window.open(`/api/rooms/${snapshot.roomCode}/export.${format}?token=${encodeURIComponent(hostToken)}`, '_blank');
+    window.open(apiUrl(`/api/rooms/${snapshot.roomCode}/export.${format}?token=${encodeURIComponent(hostToken)}`), '_blank');
   };
 
   const leaveSession = () => {
@@ -212,7 +212,7 @@ export function App() {
     const clean = code.trim().toUpperCase();
     if (!clean) return;
     try {
-      const res = await fetch(`/api/rooms/${clean}/info`);
+      const res = await fetch(apiUrl(`/api/rooms/${clean}/info`));
       const data = await res.json();
       if (!data.ok) {
         setRoomPreview(null);
