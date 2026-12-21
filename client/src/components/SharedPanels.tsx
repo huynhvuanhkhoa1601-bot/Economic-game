@@ -571,24 +571,31 @@ export function HowToPlayModal({
               ))}
             </div>
 
-            {slide < slides.length - 1 ? (
-              <button
-                type="button"
-                onClick={() => setSlide((s) => Math.min(slides.length - 1, s + 1))}
-                className="px-4 py-2 rounded-xl bg-ink text-paper text-xs font-bold inline-flex items-center gap-1"
-              >
-                {lang === 'vi' ? 'Tiếp theo' : 'Next'}
-                <ChevronRight className="w-4 h-4" />
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={onClose}
-                className="px-4 py-2 rounded-xl bg-brick text-white text-xs font-extrabold"
-              >
-                {lang === 'vi' ? 'Bắt đầu ngay!' : 'Start Playing!'}
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={() => {
+                if (slide < slides.length - 1) {
+                  setSlide((s) => Math.min(slides.length - 1, s + 1));
+                } else {
+                  setSlide(0);
+                  onClose();
+                }
+              }}
+              className={`px-4 py-2 rounded-xl text-xs font-extrabold inline-flex items-center gap-1 ${
+                slide < slides.length - 1 ? 'bg-ink text-paper' : 'bg-brick text-white'
+              }`}
+            >
+              <span>
+                {slide < slides.length - 1
+                  ? lang === 'vi'
+                    ? 'Tiếp theo'
+                    : 'Next'
+                  : lang === 'vi'
+                    ? 'Bắt đầu ngay!'
+                    : 'Start Playing!'}
+              </span>
+              {slide < slides.length - 1 ? <ChevronRight className="w-4 h-4" /> : null}
+            </button>
           </div>
         </div>
       </div>
