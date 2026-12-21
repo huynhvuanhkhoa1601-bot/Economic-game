@@ -481,23 +481,35 @@ export function App() {
                   </h3>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
-                  <input
-                    value={joinCode}
-                    onChange={(e) => setJoinCode(e.target.value.toUpperCase().slice(0, 6))}
-                    placeholder={lang === 'vi' ? 'MÃ PHÒNG (6 KÝ TỰ)' : 'ROOM CODE'}
-                    className="sm:col-span-5 px-3.5 py-3 rounded-xl border border-[#D4CBB8] bg-paper font-mono text-lg font-extrabold tracking-widest uppercase text-center"
-                  />
-                  <input
-                    value={playerName}
-                    onChange={(e) => setPlayerName(e.target.value)}
-                    placeholder={lang === 'vi' ? 'Tên của bạn (VD: Minh Anh)' : 'Your name (e.g. Minh Anh)'}
-                    className="sm:col-span-4 px-3.5 py-3 rounded-xl border border-[#D4CBB8] bg-paper text-sm font-medium"
-                  />
+                <div className="space-y-2.5">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <label className="block">
+                      <span className="block text-xs font-bold text-muted mb-1">
+                        {lang === 'vi' ? 'Mã phòng (6 ký tự)' : 'Room Code (6 chars)'}
+                      </span>
+                      <input
+                        value={joinCode}
+                        onChange={(e) => setJoinCode(e.target.value.toUpperCase().slice(0, 6))}
+                        placeholder={lang === 'vi' ? 'VD: A2H57F' : 'e.g. A2H57F'}
+                        className="w-full px-3.5 py-2.5 rounded-xl border border-[#D4CBB8] bg-paper font-mono text-base font-bold tracking-widest uppercase placeholder:font-sans placeholder:font-normal placeholder:tracking-normal placeholder:text-sm"
+                      />
+                    </label>
+                    <label className="block">
+                      <span className="block text-xs font-bold text-muted mb-1">
+                        {lang === 'vi' ? 'Tên hiển thị của bạn' : 'Your Display Name'}
+                      </span>
+                      <input
+                        value={playerName}
+                        onChange={(e) => setPlayerName(e.target.value)}
+                        placeholder={lang === 'vi' ? 'VD: Minh Anh' : 'e.g. Minh Anh'}
+                        className="w-full px-3.5 py-2.5 rounded-xl border border-[#D4CBB8] bg-paper text-sm font-medium placeholder:text-sm"
+                      />
+                    </label>
+                  </div>
                   <button
                     type="button"
                     onClick={() => lookupRoom(joinCode)}
-                    className="sm:col-span-3 py-3 px-4 rounded-xl bg-leaf text-white font-extrabold text-sm inline-flex items-center justify-center gap-1.5 hover:brightness-110"
+                    className="w-full sm:w-auto px-6 py-2.5 rounded-xl bg-leaf text-white font-extrabold text-sm inline-flex items-center justify-center gap-1.5 hover:brightness-110"
                   >
                     {lang === 'vi' ? 'Vào phòng' : 'Find Room'}
                     <ArrowRight className="w-4 h-4" />
