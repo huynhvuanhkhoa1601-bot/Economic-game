@@ -346,7 +346,7 @@ export function ScienceDrawer({
             <BookOpen className="w-5 h-5 text-indigo" />
             <div>
               <h2 className="font-extrabold text-lg text-ink">{t(UI_COPY.scienceLibrary, lang)}</h2>
-              <p className="text-xs text-muted">Market Frenzy · The Science Inside (VIS 2026 Edition)</p>
+              <p className="text-xs text-muted">Market Frenzy · The Science Inside (BUMA 2026 Edition)</p>
             </div>
           </div>
           <button

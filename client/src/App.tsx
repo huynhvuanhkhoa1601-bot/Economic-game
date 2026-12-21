@@ -315,7 +315,7 @@ export function App() {
                 {t(UI_COPY.title, lang)}
               </h1>
               <span className="hidden sm:inline-block text-xs font-bold px-2 py-0.5 rounded-full bg-brick/10 text-brick">
-                VIS 2026
+                BUMA 2026
               </span>
             </div>
             <p className="text-xs text-muted mt-0.5">{t(UI_COPY.subtitle, lang)}</p>
@@ -501,7 +501,7 @@ export function App() {
                       <input
                         value={playerName}
                         onChange={(e) => setPlayerName(e.target.value)}
-                        placeholder={lang === 'vi' ? 'VD: Minh Anh' : 'e.g. Minh Anh'}
+                        placeholder={lang === 'vi' ? 'VD: Buma' : 'e.g. Buma'}
                         className="w-full px-3.5 py-2.5 rounded-xl border border-[#D4CBB8] bg-paper text-sm font-medium placeholder:text-sm"
                       />
                     </label>
