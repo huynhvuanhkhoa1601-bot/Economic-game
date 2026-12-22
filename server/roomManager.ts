@@ -635,6 +635,11 @@ export class RoomManager {
     const listing = room.listings.find((l) => l.id === offer.listingId);
     if (!seller || !buyer) return { ok: false, error: 'Teams not found' };
 
+    const giftPacks =
+      offer.promoType === 'free_gift' && offer.promoBuy && offer.freeGiftIngredient && offer.freeGiftQty
+        ? Math.floor(offer.qty / offer.promoBuy)
+        : 0;
+
     const tradeRes = this.executeTrade(room, {
       seller,
       buyer,
@@ -643,6 +648,8 @@ export class RoomManager {
       freeUnits: 0,
       unitPrice: offer.proposedUnitPrice,
       promoType: offer.promoType,
+      freeGiftIngredient: giftPacks > 0 ? offer.freeGiftIngredient : undefined,
+      freeGiftQty: giftPacks > 0 ? giftPacks * (offer.freeGiftQty ?? 1) : undefined,
       viaHaggle: true,
       listing,
     });

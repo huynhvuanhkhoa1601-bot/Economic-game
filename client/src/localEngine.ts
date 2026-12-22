@@ -682,6 +682,10 @@ export class LocalMarketEngine {
       qty: Math.max(1, Math.floor(qty)),
       proposedUnitPrice: roundMoney(proposedUnitPrice),
       promoType: listing.promoType,
+      promoBuy: listing.promoBuy,
+      promoGet: listing.promoGet,
+      freeGiftIngredient: listing.freeGiftIngredient,
+      freeGiftQty: listing.freeGiftQty,
       lastBy: 'restaurant',
       status: 'pending',
       updatedAt: Date.now(),
@@ -742,6 +746,11 @@ export class LocalMarketEngine {
     const seller = this.teams.find((t) => t.id === offer.sellerTeamId)!;
     const buyer = this.teams.find((t) => t.id === offer.restaurantTeamId)!;
     const listing = this.listings.find((l) => l.id === offer.listingId);
+    const giftPacks =
+      offer.promoType === 'free_gift' && offer.promoBuy && offer.freeGiftIngredient && offer.freeGiftQty
+        ? Math.floor(offer.qty / offer.promoBuy)
+        : 0;
+
     const res = this.executeTrade({
       seller,
       buyer,
@@ -750,6 +759,8 @@ export class LocalMarketEngine {
       freeUnits: 0,
       unitPrice: offer.proposedUnitPrice,
       promoType: offer.promoType,
+      freeGiftIngredient: giftPacks > 0 ? offer.freeGiftIngredient : undefined,
+      freeGiftQty: giftPacks > 0 ? giftPacks * (offer.freeGiftQty ?? 1) : undefined,
       viaHaggle: true,
       listing,
     });

@@ -367,4 +367,46 @@ describe('QA Audit — Hạng mục 3: Security, Race Conditions, Reconnect & Ti
     expect(csv).toContain('Quán Chợ Bến Thành');
     expect(csv).toContain('Trò chơi chợ Việt rất thực tế và dễ hiểu!');
   });
+
+  it('delivers free_gift bonus ingredient (e.g. buy shrimp, get rice noodles free) on both Buy Now and Haggle', () => {
+    manager = new RoomManager(() => {});
+    const room = manager.createRoom('host-1');
+    const s = manager.createTeam(room.roomCode, 'Seller Gift', 'seller').team!;
+    const r = manager.createTeam(room.roomCode, 'Rest Gift', 'restaurant').team!;
+
+    manager.startGame(room.roomCode);
+    manager.skipPhase(room.roomCode); // STRATEGY
+    manager.skipPhase(room.roomCode); // B2B_MARKET
+
+    s.lots = [
+      { lotId: 's1', ingredient: 'shrimp', qtyInitial: 4, qtyRemaining: 4, unitCost: 3, roundPurchased: 1, timestamp: 1, source: 'opening' },
+      { lotId: 's2', ingredient: 'rice_noodles', qtyInitial: 2, qtyRemaining: 2, unitCost: 2, roundPurchased: 1, timestamp: 2, source: 'opening' },
+    ];
+    r.cash = 50;
+
+    const lst = manager.createListing(room.roomCode, s.id, {
+      ingredient: 'shrimp',
+      qtyAvailable: 4,
+      unitPrice: 4,
+      promoType: 'free_gift',
+      promoBuy: 2,
+      freeGiftIngredient: 'rice_noodles',
+      freeGiftQty: 1,
+    });
+    expect(lst.ok).toBe(true);
+
+    // 1. Buy Now (2 shrimp -> 1 free rice_noodles)
+    expect(manager.buyListing(room.roomCode, r.id, lst.listing!.id, 2).ok).toBe(true);
+    let rStock = getStockSummary(r.lots);
+    expect(rStock.shrimp).toBe(2);
+    expect(rStock.rice_noodles).toBe(1);
+
+    // 2. Haggle (offer on remaining 2 shrimp -> Seller accepts -> 1 more free rice_noodles)
+    const off = manager.sendOffer(room.roomCode, r.id, lst.listing!.id, 2, 3.5);
+    expect(off.ok).toBe(true);
+    expect(manager.respondOffer(room.roomCode, s.id, off.offer!.id, 'accept').ok).toBe(true);
+    rStock = getStockSummary(r.lots);
+    expect(rStock.shrimp).toBe(4);
+    expect(rStock.rice_noodles).toBe(2);
+  });
 });
