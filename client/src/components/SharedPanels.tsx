@@ -416,7 +416,7 @@ export function HowToPlayModal({
 
   const slides = [
     {
-      badge: '1 / 5',
+      badge: '1 / 6',
       title: { en: '3 Player Roles + 2 Automatic Market Entities', vi: '3 Vai trò Người chơi + 2 Thực thể Tự động' },
       body: {
         en: 'You only ever play as Host (Lecturer), Seller (Wholesaler/Stall), or Restaurant (Kitchen). Both ends of the supply chain — Supplier (wholesale price board) and Diner (10 personas) — are run automatically by the game.',
@@ -436,7 +436,7 @@ export function HowToPlayModal({
       },
     },
     {
-      badge: '2 / 5',
+      badge: '2 / 6',
       title: { en: 'One Round = Seven Beats & Colour Levels', vi: '1 Vòng = 7 Nhịp & Thang màu trực quan' },
       body: {
         en: 'At the start of every round, 1 Market Event is revealed (never twice in a row). Round 1 skips Wholesale and gives every Seller equal-value Opening Stock; from Round 2 onwards, all 7 beats play in sequence.',
@@ -454,7 +454,7 @@ export function HowToPlayModal({
       },
     },
     {
-      badge: '3 / 5',
+      badge: '3 / 6',
       title: { en: '4 Diner Clues & 3 Sensory Platings', vi: '4 Manh mối Thực khách & 3 Kiểu bày trí' },
       body: {
         en: 'Exact willingness-to-pay (WTP) numbers stay hidden! Instead, teams read 4 public clues on the Diner card and choose 1 of 3 visual platings before serving.',
@@ -472,7 +472,7 @@ export function HowToPlayModal({
       },
     },
     {
-      badge: '4 / 5',
+      badge: '4 / 6',
       title: { en: 'B2B Framing Promotions & Inventory Costing', vi: 'Khuyến mãi Đóng khung B2B & Kế toán Giá vốn' },
       body: {
         en: 'Sellers can attach equivalent promotions phrased two ways ("Buy X, get Y free" vs "Combo: X+Y for the price of X") or a Free Gift, subject to floor-price and stock rules. Every purchase is tracked as a Lot for COGS.',
@@ -490,7 +490,7 @@ export function HowToPlayModal({
       },
     },
     {
-      badge: '5 / 5',
+      badge: '5 / 6',
       title: { en: 'Judging Verdicts & Kolb Debrief', vi: '4 Kết quả Chấm điểm & Tổng kết Kolb' },
       body: {
         en: 'During Judging, the Diner evaluates every served dish automatically, then the Host leads a 4-step Kolb debrief so the whole class turns gameplay into business science.',
@@ -504,6 +504,30 @@ export function HowToPlayModal({
         vi: [
           '✕ Từ chối (trái khẩu vị/chế độ ăn → $0) | ! Quá đắt (vượt ngưỡng bỏ đi → $0) | ✓ Mua (trả mức thấp hơn giữa giá bán và giá trị cảm nhận; hét giá sẽ bị trừ điểm xếp hạng).',
           'Chu trình Kolb: Trải nghiệm → Phản chiếu → Khái quát hóa → Thử nghiệm vòng tiếp theo.',
+        ],
+      },
+    },
+    {
+      badge: '6 / 6',
+      title: { en: 'Economics & Business Glossary', vi: 'Giải thích Thuật ngữ Kinh tế trong Game' },
+      body: {
+        en: 'Quick plain-language definitions for the business terms you will see during play:',
+        vi: 'Giải nghĩa ngắn gọn các từ khóa chuyên ngành xuất hiện trong trò chơi để mọi người dễ nắm bắt:',
+      },
+      bullets: {
+        en: [
+          'B2B (Business-to-Business): Wholesale trading between businesses — here, Seller teams selling ingredients to Restaurant teams.',
+          'WTP (Willingness to Pay): The maximum price a Diner is willing to pay for a dish based on taste, income, event & plating.',
+          'COGS (Cost of Goods Sold): The exact ingredient cost of the dish you cooked, calculated from your Lot Book.',
+          'FIFO / LIFO / Weighted Avg: Inventory costing rules — First-In First-Out (oldest batch first), Last-In First-Out (newest batch first), or average cost.',
+          'Framing & Markup: Framing phrases the same deal differently ("Buy 2 get 1 free" vs "Combo 3 for 2"); Markup is the multiplier above recipe cost for a reference price.',
+        ],
+        vi: [
+          'B2B (Business-to-Business): Giao dịch giữa doanh nghiệp với doanh nghiệp — trong game là chợ mua bán nguyên liệu giữa đội Tiểu thương (Seller) và Nhà hàng (Restaurant).',
+          'WTP (Willingness to Pay): Mức sẵn lòng chi trả — giá trần tối đa mà Thực khách chấp nhận trả cho 1 món ăn.',
+          'COGS (Cost of Goods Sold): Giá vốn hàng bán — tổng chi phí nguyên liệu thực tế của đĩa món ăn bạn vừa nấu.',
+          'FIFO / LIFO / Bình quân (Weighted Avg): 3 cách tính giá vốn tồn kho — Nhập trước xuất trước (FIFO), Nhập sau xuất trước (LIFO), hoặc Bình quân gia quyền.',
+          'Framing & Markup: Framing (Hiệu ứng đóng khung) là cách diễn đạt cùng 1 ưu đãi theo 2 kiểu khác nhau ("Mua 2 tặng 1" vs "Combo 3 tính tiền 2"); Markup là hệ số nhân từ giá vốn tạo ra giá tham chiếu.',
         ],
       },
     },
