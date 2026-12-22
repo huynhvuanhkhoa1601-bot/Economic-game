@@ -22,7 +22,7 @@ import { PlayerView } from './components/PlayerView';
 import { HowToPlayModal, ScienceDrawer } from './components/SharedPanels';
 import { t, UI_COPY } from './i18n';
 import { LocalMarketEngine, type ActionDispatcher } from './localEngine';
-import { apiUrl, emitAck, socket } from './socket';
+import { apiUrl, emitAck, IS_VERCEL_WITHOUT_BACKEND, socket } from './socket';
 
 interface RoomInfoPreview {
   roomCode: string;
@@ -211,6 +211,14 @@ export function App() {
     setErrorMsg(null);
     const clean = code.trim().toUpperCase();
     if (!clean) return;
+    if (IS_VERCEL_WITHOUT_BACKEND) {
+      setErrorMsg(
+        lang === 'vi'
+          ? 'Chưa gắn máy chủ phòng chơi (VITE_SERVER_URL) trên Vercel nên chưa tìm được phòng nhiều người.'
+          : 'Multiplayer backend (VITE_SERVER_URL) is not configured on Vercel yet.'
+      );
+      return;
+    }
     try {
       const res = await fetch(apiUrl(`/api/rooms/${clean}/info`));
       const data = await res.json();
@@ -680,6 +688,15 @@ export function App() {
                   <Play className="w-5 h-5" />
                   {lang === 'vi' ? 'Tạo phòng ngay (Host)' : 'Create Room (Host)'}
                 </button>
+
+                {IS_VERCEL_WITHOUT_BACKEND && (
+                  <div className="p-3 rounded-xl bg-lantern/20 border border-lantern/60 text-xs text-ink leading-relaxed">
+                    <strong>{lang === 'vi' ? 'Lưu ý triển khai Vercel:' : 'Vercel Setup Required:'}</strong>{' '}
+                    {lang === 'vi'
+                      ? 'Vercel không chạy trực tiếp server Socket.IO. Hãy deploy backend bằng file render.yaml lên Render, gắn link vào biến VITE_SERVER_URL trên Vercel rồi Redeploy — hoặc dùng "Thử nghiệm 1 máy" bên dưới.'
+                      : 'Vercel does not host persistent Socket.IO servers. Deploy render.yaml on Render, set VITE_SERVER_URL in Vercel Environment Variables and Redeploy — or use Solo Demo below.'}
+                  </div>
+                )}
 
                 <div className="pt-3 border-t border-[#E2DACB] flex items-center justify-between gap-2 text-xs text-muted">
                   <span className="inline-flex items-center gap-1.5">
