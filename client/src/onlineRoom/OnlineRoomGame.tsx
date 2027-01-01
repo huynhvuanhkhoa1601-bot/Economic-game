@@ -549,14 +549,38 @@ export function OnlineRoomGame({ onBackToTycoon }: { onBackToTycoon: () => void 
             </div>
           </div>
 
-          <div className="lg:col-span-5 bg-white border-2 border-orange-200 rounded-2xl p-4 space-y-2 text-xs">
-            <h3 className="font-extrabold text-ink">Tham khảo 7 Món ăn</h3>
+          <div className="lg:col-span-5 bg-white border-2 border-orange-200 rounded-2xl p-4 space-y-2.5 text-xs max-h-[460px] overflow-y-auto">
+            <h3 className="font-extrabold text-ink text-sm">📖 Cẩm nang 7 Món Ăn (Nguyên liệu cần)</h3>
             {DISH_LIST.map((d) => (
-              <div key={d.id} className="flex justify-between border-b border-orange-100 pb-1">
-                <span>
-                  <strong>{d.nameVi}</strong> ({d.tierLabel})
-                </span>
-                <span className="font-mono font-bold text-orange-700">${d.sellPrice}</span>
+              <div key={d.id} className="p-2.5 rounded-xl bg-[#FFFBEB] border border-amber-200 space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <span className="font-extrabold text-ink">
+                    {d.nameVi}{' '}
+                    <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-orange-100 text-orange-800 font-bold">
+                      {d.tierLabel}
+                    </span>
+                  </span>
+                  <span className="font-mono font-extrabold text-emerald-700">${d.sellPrice}</span>
+                </div>
+                <div className="flex flex-wrap gap-1">
+                  {Object.entries(d.recipe).map(([ingId, qty]) => {
+                    const ing = INGREDIENT_LIST.find((i) => i.id === ingId);
+                    const have = room.restaurantInv[ingId as IngredientId] || 0;
+                    const enough = have >= (qty || 0);
+                    return (
+                      <span
+                        key={ingId}
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                          enough
+                            ? 'bg-emerald-50 border-emerald-300 text-emerald-800'
+                            : 'bg-rose-50 border-rose-200 text-rose-700'
+                        }`}
+                      >
+                        {qty}× {ing?.nameVi || ingId} ({have})
+                      </span>
+                    );
+                  })}
+                </div>
               </div>
             ))}
           </div>
@@ -633,35 +657,91 @@ export function OnlineRoomGame({ onBackToTycoon }: { onBackToTycoon: () => void 
 
       {/* PHASE 2: SELLING */}
       {room.phase === 'SELLING' && role === 'restaurant' && (
-        <div className="bg-orange-50/70 border-2 border-orange-300 rounded-2xl p-4 space-y-3">
-          <h2 className="font-extrabold text-orange-900 flex items-center gap-1.5">
-            <ShoppingBag className="w-5 h-5" /> Mở cửa Bán hàng — Phục vụ Thực khách
-          </h2>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
-            {room.customerOrders.map((ord) => (
-              <div
-                key={ord.id}
-                className={`p-3 rounded-xl border-2 space-y-2 ${
-                  ord.status === 'served' ? 'bg-emerald-50 border-emerald-300' : 'bg-white border-orange-200'
-                }`}
-              >
-                <div className="flex justify-between font-extrabold">
-                  <span>{ord.customerName}</span>
-                  <span className="text-orange-700 font-mono">${ord.price}</span>
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+          {/* Left: Kho nguyên liệu hiện có */}
+          <div className="lg:col-span-4 paper-card p-4 space-y-3 border-2 border-amber-300 bg-[#FFFBEB]">
+            <h3 className="font-extrabold text-sm text-ink flex items-center gap-1.5">
+              <Package className="w-4 h-4 text-amber-600" /> Kho Bếp Hiện Tại
+            </h3>
+            <div className="grid grid-cols-2 gap-1.5 text-xs">
+              {INGREDIENT_LIST.map((ing) => (
+                <div
+                  key={ing.id}
+                  className="bg-white border border-amber-200 rounded-lg px-2.5 py-1.5 flex items-center justify-between"
+                >
+                  <span className="font-semibold text-ink truncate">{ing.nameVi}</span>
+                  <span className="font-mono font-extrabold text-amber-800">{room.restaurantInv[ing.id]}</span>
                 </div>
-                <div className="text-muted">{ord.hintVi}</div>
-                {ord.status === 'waiting' ? (
-                  <button
-                    onClick={() => serveCustomer(ord.id, ord.wantedDish)}
-                    className="w-full py-1.5 rounded-lg bg-orange-500 hover:bg-orange-600 text-white font-bold flex items-center justify-center gap-1"
+              ))}
+            </div>
+          </div>
+
+          {/* Right: Quầy phục vụ thực khách (Tycoon style) */}
+          <div className="lg:col-span-8 paper-card p-4 space-y-3 border-2 border-dashed border-amber-400 bg-white/95">
+            <div className="flex items-center justify-between">
+              <h2 className="font-extrabold text-base text-ink flex items-center gap-1.5">
+                <ShoppingBag className="w-5 h-5 text-orange-600" /> Quầy Phục Vụ Thực Khách
+              </h2>
+              <span className="text-xs font-bold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-full border border-emerald-200">
+                Doanh thu: ${room.dayStats.restRev.toFixed(2)}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+              {room.customerOrders.map((ord) => {
+                const dish = DISH_LIST.find((d) => d.id === ord.wantedDish)!;
+                const canServe = Object.entries(dish.recipe).every(
+                  ([ingId, qty]) => (room.restaurantInv[ingId as IngredientId] || 0) >= (qty || 0)
+                );
+                return (
+                  <div
+                    key={ord.id}
+                    className={`p-3.5 rounded-xl border-2 space-y-2 transition-all ${
+                      ord.status === 'served'
+                        ? 'bg-emerald-50/80 border-emerald-400'
+                        : 'bg-[#FFFBEB] border-dashed border-amber-300'
+                    }`}
                   >
-                    <Check className="w-3.5 h-3.5" /> Phục vụ món này
-                  </button>
-                ) : (
-                  <div className="text-emerald-700 font-bold">✓ Đã phục vụ</div>
-                )}
-              </div>
-            ))}
+                    <div className="flex items-center justify-between">
+                      <span className="font-extrabold text-sm text-ink">🧑 {ord.customerName}</span>
+                      <span className="px-2 py-0.5 rounded-lg bg-emerald-100 text-emerald-800 font-mono font-extrabold">
+                        +${ord.price}
+                      </span>
+                    </div>
+                    <div className="font-bold text-orange-900">{ord.hintVi}</div>
+                    <div className="flex flex-wrap gap-1">
+                      {Object.entries(dish.recipe).map(([ingId, qty]) => {
+                        const ing = INGREDIENT_LIST.find((i) => i.id === ingId);
+                        const have = room.restaurantInv[ingId as IngredientId] || 0;
+                        return (
+                          <span
+                            key={ingId}
+                            className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
+                              have >= (qty || 0)
+                                ? 'bg-emerald-100 text-emerald-800'
+                                : 'bg-rose-100 text-rose-700'
+                            }`}
+                          >
+                            {qty}× {ing?.nameVi}
+                          </span>
+                        );
+                      })}
+                    </div>
+                    {ord.status === 'waiting' ? (
+                      <button
+                        onClick={() => serveCustomer(ord.id, ord.wantedDish)}
+                        disabled={!canServe}
+                        className="w-full py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 text-white font-extrabold flex items-center justify-center gap-1.5 shadow-xs"
+                      >
+                        <Check className="w-4 h-4" /> {canServe ? `Phục vụ (+$${ord.price})` : 'Thiếu nguyên liệu'}
+                      </button>
+                    ) : (
+                      <div className="text-emerald-700 font-extrabold text-center py-1">✓ Đã phục vụ xong!</div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
           </div>
         </div>
       )}
