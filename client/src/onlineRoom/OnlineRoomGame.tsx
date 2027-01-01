@@ -42,7 +42,7 @@ function emptyInv(): Record<IngredientId, number> {
 }
 
 function createInitialRoom(roomCode: string): OnlineRoomState {
-  const forecast = FORECASTS[0];
+  const forecast = FORECASTS[Math.floor(Math.random() * FORECASTS.length)];
   const systemPrices = computeSystemPrices(forecast);
   return {
     roomCode,
@@ -312,7 +312,8 @@ export function OnlineRoomGame({ onBackToTycoon }: { onBackToTycoon: () => void 
   };
 
   const nextDay = () => {
-    const nextForecast = FORECASTS[room.day % FORECASTS.length];
+    const pool = FORECASTS.filter((f) => f.id !== room.forecast.id);
+    const nextForecast = pool[Math.floor(Math.random() * pool.length)];
     const nextPrices = computeSystemPrices(nextForecast);
     setDraftQty(emptyInv());
     syncRoom((prev) => ({
