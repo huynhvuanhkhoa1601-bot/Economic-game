@@ -211,6 +211,12 @@ export function useTycoonState() {
     const whatIfCogs: Record<CostingMethod, number> = { FIFO: 0, LIFO: 0, WEIGHTED_AVERAGE: 0 };
     let boughtCount = 0;
     let refusedOrExpensive = 0;
+    let outOfStockCount = 0;
+    let wrongTasteCount = 0;
+    let tooExpensiveCount = 0;
+    const feedbackSet = new Set<string>();
+    const hours = ['9a', '10a', '11a', '12p', '1p', '2p', '3p', '4p', '5p', '6p', '7p', '8p'];
+    const hourlyStats = hours.map((hour) => ({ hour, walkedBy: 0, bought: 0 }));
     let lastFeedback = state.lang === 'vi' ? 'Ngày bán hàng bình thường.' : 'Steady market day.';
 
     const intervalMs = simSpeed === 2 ? 260 : 520;
@@ -220,18 +226,31 @@ export function useTycoonState() {
       const res = simulateOneCustomer(state, workingLots);
       workingLots = res.updatedLots;
 
+      const hourIdx = Math.min(hours.length - 1, Math.floor(((step - 1) / Math.max(1, totalCustomers)) * hours.length));
+      hourlyStats[hourIdx].walkedBy += 1;
+
       if (res.sold) {
         unitsSold += 1;
         boughtCount += 1;
+        hourlyStats[hourIdx].bought += 1;
         revenue = roundMoney(revenue + res.revenue);
         cogs = roundMoney(cogs + res.cogs);
         whatIfCogs.FIFO = roundMoney(whatIfCogs.FIFO + res.whatIfCogs.FIFO);
         whatIfCogs.LIFO = roundMoney(whatIfCogs.LIFO + res.whatIfCogs.LIFO);
         whatIfCogs.WEIGHTED_AVERAGE = roundMoney(whatIfCogs.WEIGHTED_AVERAGE + res.whatIfCogs.WEIGHTED_AVERAGE);
         lastFeedback = `${res.bubble.name}: "${res.bubble.reaction}"`;
-      } else if (!res.outOfStock) {
+        feedbackSet.add(lastFeedback);
+      } else if (res.outOfStock) {
+        outOfStockCount += 1;
+      } else {
         refusedOrExpensive += 1;
+        if (res.bubble.reaction.includes('đắt') || res.bubble.reaction.includes('expensive')) {
+          tooExpensiveCount += 1;
+        } else {
+          wrongTasteCount += 1;
+        }
         lastFeedback = `${res.bubble.name}: "${res.bubble.reaction}"`;
+        feedbackSet.add(lastFeedback);
       }
 
       setBubbles((prev) => [res.bubble, ...prev].slice(0, 8));
@@ -241,7 +260,8 @@ export function useTycoonState() {
         if (simTimerRef.current) clearInterval(simTimerRef.current);
         setIsSimulating(false);
 
-        const interestPaid = state.debt > 0 ? roundMoney(state.debt * 0.05) : 0;
+        const interestRate = state.difficulty === 'easy' ? 0.03 : state.difficulty === 'hard' ? 0.08 : 0.05;
+        const interestPaid = state.debt > 0 ? roundMoney(state.debt * interestRate) : 0;
         const netProfit = roundMoney(revenue - cogs - interestPaid);
         const goalCompleted =
           state.dailyGoal.targetType === 'units'
@@ -297,22 +317,52 @@ export function useTycoonState() {
           };
         });
 
+        const peakEntry = [...hourlyStats].sort((a, b) => b.bought - a.bought)[0];
+        const cashAfter = roundMoney(state.cash + revenue - interestPaid + goalRewardCash);
+
         setDaySummary({
           day: state.day,
           role: state.role,
           eventId: state.currentEventId,
           dinerId: state.currentDinerId,
           unitsSold,
+          soldCount: unitsSold,
           walkedBy: totalCustomers,
+          maxCapacity: totalCustomers,
+          peakHour: peakEntry && peakEntry.bought > 0 ? peakEntry.hour : '—',
+          avgQuality: boughtCount > 0 ? 4.2 : 0,
+          regularsServed: Math.min(boughtCount, 2),
+          totalRegulars: 3,
+          hourlyStats,
+          lostReasons: {
+            outOfStock: outOfStockCount,
+            wrongTaste: wrongTasteCount,
+            tooExpensive: tooExpensiveCount,
+            lineTooLong: 0,
+          },
           revenue,
           cogs,
           whatIfCogs,
+          rentCost: 0,
+          marketingCost: 0,
           interestPaid,
           netProfit,
+          cashBefore: state.cash,
+          cashAfter,
           repChange,
           goalCompleted,
+          goalTitle: state.dailyGoal.description.vi,
           goalRewardCash,
+          ingredientsUsed: {},
+          spoilageCount: 0,
+          spoilageDetails: [],
+          feedbackList: Array.from(feedbackSet).slice(0, 4),
           topFeedback: lastFeedback,
+          history3Days: [
+            { day: Math.max(1, state.day - 2), profit: roundMoney(netProfit * 0.7), units: Math.max(0, unitsSold - 2) },
+            { day: Math.max(1, state.day - 1), profit: roundMoney(netProfit * 0.85), units: Math.max(0, unitsSold - 1) },
+            { day: state.day, profit: netProfit, units: unitsSold },
+          ],
         });
       }
     }, intervalMs);

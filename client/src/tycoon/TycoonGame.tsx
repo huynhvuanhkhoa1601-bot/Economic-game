@@ -26,6 +26,8 @@ import { calcPromoEffectivePrice } from '@engine/promo';
 import { DinerAvatar, IngredientBadge, MarketEmblem, PlatingIllustration, SupplyDemandSvg } from '../components/MarketVisuals';
 import { HowToPlayModal, ScienceDrawer } from '../components/SharedPanels';
 import { TYCOON_ACHIEVEMENTS, TYCOON_MARKETING, TYCOON_UPGRADES } from './data';
+import { DaySummaryModal } from './DaySummaryModal';
+import { SupplierGame } from './supplier/SupplierGame';
 import { getEffectiveWholesalePrices, getEstimatedDishCogs } from './simulation';
 import type { Difficulty, TycoonRole } from './types';
 import { useTycoonState } from './useTycoonState';
@@ -94,6 +96,15 @@ export function TycoonGame({ onOpenMultiplayer }: { onOpenMultiplayer: () => voi
     reader.readAsText(file);
     e.target.value = '';
   };
+
+  if (state.role === 'seller') {
+    return (
+      <SupplierGame
+        onSwitchToRestaurant={() => switchRole('restaurant')}
+        onOpenMultiplayer={onOpenMultiplayer}
+      />
+    );
+  }
 
   return (
     <div className="min-h-screen flex flex-col">
@@ -164,7 +175,7 @@ export function TycoonGame({ onOpenMultiplayer }: { onOpenMultiplayer: () => voi
                 disabled={isSimulating}
                 onClick={() => switchRole('seller')}
                 className={`px-2.5 py-1 rounded-lg text-xs font-extrabold inline-flex items-center gap-1 ${
-                  state.role === 'seller' ? 'bg-cinnamon text-white' : 'text-ink'
+                  (state.role as TycoonRole) === 'seller' ? 'bg-cinnamon text-white' : 'text-ink'
                 }`}
               >
                 <Store className="w-3.5 h-3.5" />
@@ -246,7 +257,16 @@ export function TycoonGame({ onOpenMultiplayer }: { onOpenMultiplayer: () => voi
                 <div className="flex gap-1">
                   {[0, 1, 2].map((idx) => {
                     const preset = state.restaurantPresets[idx];
-                    return (
+                    if (state.role === 'seller') {
+    return (
+      <SupplierGame
+        onSwitchToRestaurant={() => switchRole('restaurant')}
+        onOpenMultiplayer={onOpenMultiplayer}
+      />
+    );
+  }
+
+  return (
                       <button
                         key={idx}
                         type="button"
@@ -295,7 +315,16 @@ export function TycoonGame({ onOpenMultiplayer }: { onOpenMultiplayer: () => voi
               <div className="flex flex-wrap gap-1.5">
                 {(Object.entries(DISHES[state.selectedDish].recipe) as Array<[IngredientId, number]>).map(([ingId, qty]) => {
                   const ok = stock[ingId] >= qty;
-                  return (
+                  if (state.role === 'seller') {
+    return (
+      <SupplierGame
+        onSwitchToRestaurant={() => switchRole('restaurant')}
+        onOpenMultiplayer={onOpenMultiplayer}
+      />
+    );
+  }
+
+  return (
                     <span
                       key={ingId}
                       className={`px-2 py-1 rounded-lg text-xs font-semibold border ${
@@ -359,7 +388,16 @@ export function TycoonGame({ onOpenMultiplayer }: { onOpenMultiplayer: () => voi
                 <div className="flex gap-1">
                   {[0, 1, 2].map((idx) => {
                     const preset = state.sellerPresets[idx];
-                    return (
+                    if (state.role === 'seller') {
+    return (
+      <SupplierGame
+        onSwitchToRestaurant={() => switchRole('restaurant')}
+        onOpenMultiplayer={onOpenMultiplayer}
+      />
+    );
+  }
+
+  return (
                       <button
                         key={idx}
                         type="button"
@@ -498,7 +536,16 @@ export function TycoonGame({ onOpenMultiplayer }: { onOpenMultiplayer: () => voi
           <div className="space-y-1.5 max-h-64 overflow-y-auto pr-1">
             {INGREDIENT_ORDER.map((id) => {
               const price = wholesalePrices[id];
-              return (
+              if (state.role === 'seller') {
+    return (
+      <SupplierGame
+        onSwitchToRestaurant={() => switchRole('restaurant')}
+        onOpenMultiplayer={onOpenMultiplayer}
+      />
+    );
+  }
+
+  return (
                 <div
                   key={id}
                   className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-paper border border-[#E2DACB] text-xs"
@@ -679,76 +726,11 @@ export function TycoonGame({ onOpenMultiplayer }: { onOpenMultiplayer: () => voi
 
       {/* DAY-END SUMMARY MODAL */}
       {daySummary && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-[1px]">
-          <div className="w-full max-w-lg bg-paper rounded-2xl overflow-hidden shadow-2xl border border-[#D4CBB8]">
-            <div className="market-awning" />
-            <div className="p-5 space-y-4">
-              <div className="flex items-center justify-between">
-                <h2 className="text-xl font-extrabold text-ink">
-                  📊 {lang === 'vi' ? `Tổng kết Ngày ${daySummary.day}` : `Day ${daySummary.day} Summary`}
-                </h2>
-                <span
-                  className={`px-3 py-1 rounded-xl font-mono font-extrabold text-base ${
-                    daySummary.netProfit >= 0 ? 'bg-leaf/15 text-leaf' : 'bg-brick/15 text-brick'
-                  }`}
-                >
-                  {daySummary.netProfit >= 0 ? `+$${daySummary.netProfit.toFixed(2)}` : `-$${Math.abs(daySummary.netProfit).toFixed(2)}`}
-                </span>
-              </div>
-
-              <div className="grid grid-cols-3 gap-2 text-center bg-card p-3 rounded-xl border border-[#E2DACB] font-mono text-xs">
-                <div>
-                  <div className="text-muted">{lang === 'vi' ? 'Đã bán' : 'Sold'}</div>
-                  <div className="text-base font-extrabold text-ink">{daySummary.unitsSold}/{daySummary.walkedBy}</div>
-                </div>
-                <div>
-                  <div className="text-muted">{lang === 'vi' ? 'Doanh thu' : 'Revenue'}</div>
-                  <div className="text-base font-extrabold text-leaf">${daySummary.revenue.toFixed(2)}</div>
-                </div>
-                <div>
-                  <div className="text-muted">COGS ({state.costingMethod})</div>
-                  <div className="text-base font-extrabold text-brick">${daySummary.cogs.toFixed(2)}</div>
-                </div>
-              </div>
-
-              {/* What-If COGS Comparison */}
-              <div className="bg-card p-3 rounded-xl border border-[#E2DACB] text-xs space-y-1.5">
-                <div className="font-bold text-ink">
-                  {lang === 'vi' ? 'So sánh Giá vốn What-If (FIFO / Bình quân / LIFO):' : 'What-If Inventory Costing:'}
-                </div>
-                <div className="grid grid-cols-3 gap-2 text-center font-mono">
-                  <div className="bg-paper p-1.5 rounded">FIFO: ${daySummary.whatIfCogs.FIFO.toFixed(2)}</div>
-                  <div className="bg-paper p-1.5 rounded">WA: ${daySummary.whatIfCogs.WEIGHTED_AVERAGE.toFixed(2)}</div>
-                  <div className="bg-paper p-1.5 rounded">LIFO: ${daySummary.whatIfCogs.LIFO.toFixed(2)}</div>
-                </div>
-              </div>
-
-              {/* Supply & Demand mini chart */}
-              <div className="bg-card p-3 rounded-xl border border-[#E2DACB] flex items-center gap-3">
-                <div className="w-32 shrink-0">
-                  <SupplyDemandSvg event={BASE_CONFIG.events[daySummary.eventId]} lang={lang} />
-                </div>
-                <div className="text-xs space-y-1">
-                  <div className="font-bold text-cinnamon">{BASE_CONFIG.events[daySummary.eventId].name[lang]}</div>
-                  <p className="text-muted">{daySummary.topFeedback}</p>
-                  <div className={daySummary.goalCompleted ? 'text-leaf font-bold' : 'text-muted'}>
-                    {daySummary.goalCompleted
-                      ? `🎯 ${lang === 'vi' ? 'Đạt mục tiêu hôm nay!' : 'Goal Completed!'} (+$${daySummary.goalRewardCash})`
-                      : `🎯 ${lang === 'vi' ? 'Chưa đạt mục tiêu ngày' : 'Goal missed'}`}
-                  </div>
-                </div>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => setDaySummary(null)}
-                className="w-full py-3 rounded-xl bg-ink text-paper font-extrabold text-sm"
-              >
-                {lang === 'vi' ? `Tiếp tục sang Ngày ${state.day}` : `Continue to Day ${state.day}`}
-              </button>
-            </div>
-          </div>
-        </div>
+        <DaySummaryModal
+          summary={daySummary}
+          standName={state.standName}
+          onClose={() => setDaySummary(null)}
+        />
       )}
 
       {/* PROGRESSION MODALS */}
@@ -768,7 +750,16 @@ export function TycoonGame({ onOpenMultiplayer }: { onOpenMultiplayer: () => voi
                 <div className="space-y-2.5">
                   {TYCOON_UPGRADES.map((u) => {
                     const owned = state.ownedUpgrades.includes(u.id);
-                    return (
+                    if (state.role === 'seller') {
+    return (
+      <SupplierGame
+        onSwitchToRestaurant={() => switchRole('restaurant')}
+        onOpenMultiplayer={onOpenMultiplayer}
+      />
+    );
+  }
+
+  return (
                       <div key={u.id} className="paper-card p-3 flex items-center justify-between gap-3">
                         <div>
                           <div className="font-bold text-sm">{u.name[lang]}</div>
@@ -846,7 +837,16 @@ export function TycoonGame({ onOpenMultiplayer }: { onOpenMultiplayer: () => voi
                 <div className="space-y-2">
                   {TYCOON_ACHIEVEMENTS.map((a) => {
                     const unlocked = state.unlockedAchievements.includes(a.id);
-                    return (
+                    if (state.role === 'seller') {
+    return (
+      <SupplierGame
+        onSwitchToRestaurant={() => switchRole('restaurant')}
+        onOpenMultiplayer={onOpenMultiplayer}
+      />
+    );
+  }
+
+  return (
                       <div
                         key={a.id}
                         className={`p-3 rounded-xl border text-xs flex justify-between items-center ${

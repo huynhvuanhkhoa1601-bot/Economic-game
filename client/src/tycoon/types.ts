@@ -75,16 +75,39 @@ export interface DaySummaryData {
   eventId: EventId;
   dinerId: DinerId;
   unitsSold: number;
+  soldCount: number;
   walkedBy: number;
+  maxCapacity: number;
+  peakHour: string;
+  avgQuality: number;
+  regularsServed: number;
+  totalRegulars: number;
+  hourlyStats: Array<{ hour: string; walkedBy: number; bought: number }>;
+  lostReasons: {
+    outOfStock: number;
+    wrongTaste: number;
+    tooExpensive: number;
+    lineTooLong: number;
+  };
   revenue: number;
   cogs: number;
   whatIfCogs: Record<CostingMethod, number>;
+  rentCost: number;
+  marketingCost: number;
   interestPaid: number;
   netProfit: number;
+  cashBefore: number;
+  cashAfter: number;
   repChange: number;
   goalCompleted: boolean;
+  goalTitle: string;
   goalRewardCash: number;
+  ingredientsUsed: Record<string, number>;
+  spoilageCount: number;
+  spoilageDetails: string[];
+  feedbackList: string[];
   topFeedback: string;
+  history3Days: Array<{ day: number; profit: number; units: number }>;
 }
 
 export interface TycoonState {
