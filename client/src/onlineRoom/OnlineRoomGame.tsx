@@ -50,9 +50,11 @@ function createInitialRoom(roomCode: string): OnlineRoomState {
     timeLeft: 120,
     forecast,
     systemPrices,
+    restaurantName: 'Nhà hàng Phố',
     restaurantCash: 80,
     restaurantInv: emptyInv(),
     restaurantReady: false,
+    traderName: 'Tiểu thương Chợ Lớn',
     traderCash: 80,
     traderInv: emptyInv(),
     traderReady: false,
@@ -72,7 +74,9 @@ function createInitialRoom(roomCode: string): OnlineRoomState {
 }
 
 export function OnlineRoomGame({ onBackToTycoon }: { onBackToTycoon: () => void }) {
-  const [roomInput, setRoomInput] = useState('BUMA01');
+  const [roomInput, setRoomInput] = useState('');
+  const [playerName, setPlayerName] = useState('');
+  const [inRoom, setInRoom] = useState(false);
   const [role, setRole] = useState<OnlineRole>('restaurant');
   const [room, setRoom] = useState<OnlineRoomState>(() => createInitialRoom('BUMA01'));
   const [draftQty, setDraftQty] = useState<Record<IngredientId, number>>(emptyInv);
@@ -146,10 +150,35 @@ export function OnlineRoomGame({ onBackToTycoon }: { onBackToTycoon: () => void 
     return () => clearInterval(t);
   }, [room.phase, room.roomCode]);
 
-  const startPrepPhase = () => {
-    const code = roomInput.trim().toUpperCase() || 'BUMA01';
+  const createNewRoom = () => {
+    const code = `MF${Math.floor(1000 + Math.random() * 9000)}`;
     const base = createInitialRoom(code);
-    syncRoom(() => ({ ...base, phase: 'PREP', timeLeft: 120 }));
+    const name = playerName.trim() || (role === 'restaurant' ? 'Nhà hàng Phố' : 'Tiểu thương Chợ Lớn');
+    const next: OnlineRoomState = {
+      ...base,
+      restaurantName: role === 'restaurant' ? name : base.restaurantName,
+      traderName: role === 'trader' ? name : base.traderName,
+    };
+    setRoom(next);
+    setRoomInput(code);
+    setInRoom(true);
+  };
+
+  const joinExistingRoom = () => {
+    const code = roomInput.trim().toUpperCase();
+    if (!code) return;
+    const base = createInitialRoom(code);
+    const name = playerName.trim() || (role === 'restaurant' ? 'Nhà hàng Phố' : 'Tiểu thương Chợ Lớn');
+    syncRoom(() => ({
+      ...base,
+      restaurantName: role === 'restaurant' ? name : base.restaurantName,
+      traderName: role === 'trader' ? name : base.traderName,
+    }));
+    setInRoom(true);
+  };
+
+  const startPrepPhase = () => {
+    syncRoom((prev) => ({ ...prev, phase: 'PREP', timeLeft: 120 }));
   };
 
   const sendInvoice = () => {
@@ -297,7 +326,7 @@ export function OnlineRoomGame({ onBackToTycoon }: { onBackToTycoon: () => void 
     }));
   };
 
-  if (room.phase === 'LOBBY') {
+  if (!inRoom) {
     return (
       <div className="max-w-3xl mx-auto px-4 py-8 space-y-6">
         <button onClick={onBackToTycoon} className="text-xs font-bold text-ink hover:underline">
@@ -309,22 +338,10 @@ export function OnlineRoomGame({ onBackToTycoon }: { onBackToTycoon: () => void 
             <Users className="w-4 h-4" /> Phòng Chơi Online 2 Vai Trò
           </div>
           <h1 className="text-2xl font-extrabold text-ink">Nhà Hàng & Tiểu Thương</h1>
-          <p className="text-sm text-muted">
-            Nhập mã phòng chung (có thể mở 2 tab trình duyệt cùng mã phòng để 2 người chơi thật với nhau), chọn vai trò và bắt đầu!
-          </p>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-bold text-ink mb-1">Mã phòng (Room Code)</label>
-              <input
-                value={roomInput}
-                onChange={(e) => setRoomInput(e.target.value.toUpperCase())}
-                className="w-full px-3 py-2 rounded-xl border border-amber-300 font-mono font-bold uppercase"
-                placeholder="VD: BUMA01"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-bold text-ink mb-1">Chọn vai trò của bạn</label>
+              <label className="block text-xs font-bold text-ink mb-1">1. Chọn vai trò của bạn</label>
               <div className="grid grid-cols-2 gap-2">
                 <button
                   onClick={() => setRole('restaurant')}
@@ -348,13 +365,75 @@ export function OnlineRoomGame({ onBackToTycoon }: { onBackToTycoon: () => void 
                 </button>
               </div>
             </div>
+
+            <div>
+              <label className="block text-xs font-bold text-ink mb-1">
+                2. {role === 'restaurant' ? 'Tên Nhà hàng của bạn' : 'Tên Tiểu thương của bạn'}
+              </label>
+              <input
+                value={playerName}
+                onChange={(e) => setPlayerName(e.target.value)}
+                className="w-full px-3 py-2 rounded-xl border border-amber-300 text-sm font-bold"
+                placeholder={role === 'restaurant' ? 'VD: Quán Phở Hùng' : 'VD: Sạp Cô Ba'}
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-amber-100">
+            <button
+              onClick={createNewRoom}
+              className="py-3 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-extrabold text-sm"
+            >
+              + Tạo phòng mới (Lấy mã Code)
+            </button>
+
+            <div className="flex gap-2">
+              <input
+                value={roomInput}
+                onChange={(e) => setRoomInput(e.target.value.toUpperCase())}
+                className="flex-1 px-3 py-2 rounded-xl border border-amber-300 font-mono font-bold uppercase text-sm"
+                placeholder="Nhập mã phòng..."
+              />
+              <button
+                onClick={joinExistingRoom}
+                disabled={!roomInput.trim()}
+                className="px-4 py-2 rounded-xl bg-ink disabled:opacity-40 text-white font-extrabold text-sm"
+              >
+                Vào phòng
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (room.phase === 'LOBBY') {
+    return (
+      <div className="max-w-2xl mx-auto px-4 py-8 space-y-5">
+        <div className="bg-white border-2 border-amber-300 rounded-2xl p-6 shadow-md space-y-4 text-center">
+          <div className="text-xs font-bold text-amber-700 uppercase">Phòng chờ Online</div>
+          <div className="text-sm text-muted">Gửi mã phòng này cho bạn của bạn để cùng vào chơi:</div>
+          <div className="inline-block px-6 py-3 rounded-2xl bg-amber-100 border-2 border-dashed border-amber-400 font-mono text-3xl font-extrabold tracking-widest text-ink">
+            {room.roomCode}
+          </div>
+
+          <div className="grid grid-cols-2 gap-3 text-left text-xs pt-2">
+            <div className="p-3 rounded-xl bg-orange-50 border border-orange-200">
+              <div className="font-bold text-orange-800">🍲 Nhà hàng</div>
+              <div className="font-extrabold text-sm text-ink mt-0.5">{room.restaurantName}</div>
+            </div>
+            <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200">
+              <div className="font-bold text-emerald-800">🚚 Tiểu thương</div>
+              <div className="font-extrabold text-sm text-ink mt-0.5">{room.traderName}</div>
+            </div>
           </div>
 
           <button
             onClick={startPrepPhase}
-            className="w-full py-3 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-extrabold text-sm flex items-center justify-center gap-2"
+            className="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-sm flex items-center justify-center gap-2"
           >
-            <Play className="w-4 h-4 fill-white" /> Vào Phòng & Bắt đầu Ngày 1
+            <Play className="w-4 h-4 fill-white" /> Bắt đầu trận đấu (Ngày 1)
           </button>
         </div>
       </div>
@@ -375,24 +454,17 @@ export function OnlineRoomGame({ onBackToTycoon }: { onBackToTycoon: () => void 
           </span>
         </div>
 
-        {/* Role Switcher for easy testing */}
+        {/* Private Role Badge (No switching during match) */}
         <div className="flex items-center gap-2 text-xs">
-          <button
-            onClick={() => setRole('restaurant')}
-            className={`px-3 py-1 rounded-lg font-bold ${
-              role === 'restaurant' ? 'bg-orange-500 text-white' : 'bg-orange-50 text-orange-800'
-            }`}
-          >
-            🍲 Nhà hàng (${room.restaurantCash.toFixed(1)})
-          </button>
-          <button
-            onClick={() => setRole('trader')}
-            className={`px-3 py-1 rounded-lg font-bold ${
-              role === 'trader' ? 'bg-emerald-600 text-white' : 'bg-emerald-50 text-emerald-800'
-            }`}
-          >
-            🚚 Tiểu thương (${room.traderCash.toFixed(1)})
-          </button>
+          {role === 'restaurant' ? (
+            <span className="px-3 py-1 rounded-lg font-bold bg-orange-500 text-white">
+              🍲 {room.restaurantName} (${room.restaurantCash.toFixed(1)})
+            </span>
+          ) : (
+            <span className="px-3 py-1 rounded-lg font-bold bg-emerald-600 text-white">
+              🚚 {room.traderName} (${room.traderCash.toFixed(1)})
+            </span>
+          )}
           <button onClick={onBackToTycoon} className="px-2.5 py-1 rounded-lg bg-gray-100 font-bold text-ink">
             Thoát
           </button>

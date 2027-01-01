@@ -61,9 +61,11 @@ export interface OnlineRoomState {
   timeLeft: number;
   forecast: WeatherForecast;
   systemPrices: Record<IngredientId, number>;
+  restaurantName: string;
   restaurantCash: number;
   restaurantInv: Record<IngredientId, number>;
   restaurantReady: boolean;
+  traderName: string;
   traderCash: number;
   traderInv: Record<IngredientId, number>;
   traderReady: boolean;
