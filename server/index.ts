@@ -100,7 +100,29 @@ if (fs.existsSync(distClient)) {
   });
 }
 
+const onlineRooms = new Map<string, unknown>();
+
 io.on('connection', (socket) => {
+  socket.on('online_room:join', (payload: { roomCode: string; initialState?: unknown }) => {
+    const code = String(payload?.roomCode || '').trim().toUpperCase();
+    if (!code) return;
+    socket.join(`online:${code}`);
+    if (!onlineRooms.has(code) && payload.initialState) {
+      onlineRooms.set(code, payload.initialState);
+    }
+    const existing = onlineRooms.get(code);
+    if (existing) {
+      socket.emit('online_room:state', existing);
+    }
+  });
+
+  socket.on('online_room:sync', (payload: { roomCode: string; state: unknown }) => {
+    const code = String(payload?.roomCode || '').trim().toUpperCase();
+    if (!code || !payload?.state) return;
+    onlineRooms.set(code, payload.state);
+    socket.to(`online:${code}`).emit('online_room:state', payload.state);
+  });
+
   socket.on('host:create_room', (cb) => {
     const room = manager.createRoom(socket.id);
     sessions.set(socket.id, { roomCode: room.roomCode, role: 'host' });

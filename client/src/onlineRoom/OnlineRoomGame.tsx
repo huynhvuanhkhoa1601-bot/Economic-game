@@ -15,6 +15,7 @@ import {
   Users,
 } from 'lucide-react';
 import type { DishId, IngredientId } from '@shared/types';
+import { socket } from '../socket';
 import {
   computeSystemPrices,
   DISH_LIST,
@@ -81,21 +82,34 @@ export function OnlineRoomGame({ onBackToTycoon }: { onBackToTycoon: () => void 
   const [room, setRoom] = useState<OnlineRoomState>(() => createInitialRoom('BUMA01'));
   const [draftQty, setDraftQty] = useState<Record<IngredientId, number>>(emptyInv);
 
-  // Sync across browser tabs in the same room via BroadcastChannel
+  // Sync across devices via Socket.IO AND across local tabs via BroadcastChannel
   useEffect(() => {
+    if (!inRoom) return;
+    socket.emit('online_room:join', { roomCode: room.roomCode, initialState: room });
+    const onServerState = (incoming: OnlineRoomState) => {
+      if (incoming && incoming.roomCode === room.roomCode) {
+        setRoom(incoming);
+      }
+    };
+    socket.on('online_room:state', onServerState);
+
     const channel = new BroadcastChannel(`market_frenzy_room_${room.roomCode}`);
     channel.onmessage = (e) => {
       if (e.data && e.data.roomCode === room.roomCode) {
         setRoom(e.data as OnlineRoomState);
       }
     };
-    return () => channel.close();
-  }, [room.roomCode]);
+    return () => {
+      socket.off('online_room:state', onServerState);
+      channel.close();
+    };
+  }, [inRoom, room.roomCode]);
 
   const syncRoom = (updater: (prev: OnlineRoomState) => OnlineRoomState) => {
     setRoom((prev) => {
       const next = updater(prev);
       try {
+        socket.emit('online_room:sync', { roomCode: next.roomCode, state: next });
         const ch = new BroadcastChannel(`market_frenzy_room_${next.roomCode}`);
         ch.postMessage(next);
         ch.close();
@@ -698,36 +712,92 @@ export function OnlineRoomGame({ onBackToTycoon }: { onBackToTycoon: () => void 
         </div>
       )}
 
-      {/* PHASE 3: SUMMARY */}
-      {room.phase === 'SUMMARY' && (
-        <div className="bg-white border-2 border-amber-300 rounded-2xl p-5 space-y-4">
-          <div className="flex items-center gap-2 font-extrabold text-lg text-ink">
-            <Trophy className="w-5 h-5 text-amber-500" /> Tổng kết Ngày {room.day} — So sánh 2 Vai trò
-          </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
-            <div className="bg-orange-50 border border-orange-300 rounded-xl p-4 space-y-1.5">
-              <div className="font-extrabold text-sm text-orange-900">🍲 Nhà hàng</div>
-              <div>Doanh thu: <strong className="font-mono">${room.dayStats.restRev.toFixed(2)}</strong></div>
-              <div>Chi phí nhập: <strong className="font-mono">${room.dayStats.restCost.toFixed(2)}</strong></div>
-              <div>Lợi nhuận: <strong className="font-mono text-emerald-700">${(room.dayStats.restRev - room.dayStats.restCost).toFixed(2)}</strong></div>
-              <div>Món đã bán: Bình dân {room.dayStats.served.everyday} · Cao cấp {room.dayStats.served.premium} · Đặc biệt {room.dayStats.served.top}</div>
+      {/* PHASE 3: SUMMARY (Tycoon-style Day Summary Modal) */}
+      {room.phase === 'SUMMARY' && (() => {
+        const restProfit = Math.round((room.dayStats.restRev - room.dayStats.restCost) * 100) / 100;
+        const traderProfit = Math.round((room.dayStats.traderRev - room.dayStats.traderCost) * 100) / 100;
+        const myProfit = role === 'restaurant' ? restProfit : traderProfit;
+        const myName = role === 'restaurant' ? room.restaurantName : room.traderName;
+        const totalDishes =
+          room.dayStats.served.everyday + room.dayStats.served.premium + room.dayStats.served.top;
+        return (
+          <div className="fixed inset-0 z-50 bg-ink/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
+            <div className="bg-[#FFFBEB] border-2 border-amber-400 rounded-2xl max-w-2xl w-full max-h-[92vh] overflow-y-auto shadow-2xl p-4 sm:p-6 space-y-4">
+              <div className="flex items-start justify-between gap-3 border-2 border-dashed border-amber-300 bg-white/90 rounded-xl p-3.5">
+                <div>
+                  <div className="text-[10px] font-bold text-amber-700 uppercase">Báo cáo kinh doanh cuối ngày</div>
+                  <h3 className="text-xl font-extrabold text-ink">
+                    Ngày {room.day} · {myName}
+                  </h3>
+                  <span className="inline-block mt-1 px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 text-xs font-bold border border-amber-300">
+                    {room.forecast.icon} {room.forecast.nameVi}
+                  </span>
+                </div>
+                <div
+                  className={`px-3 py-2 rounded-xl border-2 text-right ${
+                    myProfit >= 0
+                      ? 'bg-emerald-50 border-emerald-400 text-emerald-700'
+                      : 'bg-rose-50 border-rose-400 text-rose-700'
+                  }`}
+                >
+                  <div className="text-[10px] font-bold uppercase">Lợi nhuận của bạn</div>
+                  <div className="text-xl font-extrabold font-mono">
+                    {myProfit >= 0 ? '+' : ''}${myProfit.toFixed(2)}
+                  </div>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                <div className="bg-orange-50/90 border-2 border-orange-300 rounded-xl p-3.5 space-y-1.5">
+                  <div className="font-extrabold text-sm text-orange-900 flex items-center justify-between">
+                    <span>🍲 {room.restaurantName}</span>
+                    {restProfit >= traderProfit && <span className="text-[10px] bg-amber-400 text-ink px-2 py-0.5 rounded-full">🏆 Dẫn đầu</span>}
+                  </div>
+                  <div className="flex justify-between"><span>Doanh thu bán món:</span><strong className="font-mono text-emerald-700">+${room.dayStats.restRev.toFixed(2)}</strong></div>
+                  <div className="flex justify-between"><span>Chi phí nhập hàng:</span><strong className="font-mono text-rose-700">-${room.dayStats.restCost.toFixed(2)}</strong></div>
+                  <hr className="border-orange-200" />
+                  <div className="flex justify-between font-extrabold"><span>Lợi nhuận ròng:</span><span className="font-mono">${restProfit.toFixed(2)}</span></div>
+                  <div className="text-[11px] text-muted pt-1">
+                    Đã phục vụ {totalDishes} món (Bình dân {room.dayStats.served.everyday} · Cao cấp {room.dayStats.served.premium} · Đặc biệt {room.dayStats.served.top})
+                  </div>
+                </div>
+
+                <div className="bg-emerald-50/90 border-2 border-emerald-300 rounded-xl p-3.5 space-y-1.5">
+                  <div className="font-extrabold text-sm text-emerald-900 flex items-center justify-between">
+                    <span>🚚 {room.traderName}</span>
+                    {traderProfit > restProfit && <span className="text-[10px] bg-amber-400 text-ink px-2 py-0.5 rounded-full">🏆 Dẫn đầu</span>}
+                  </div>
+                  <div className="flex justify-between"><span>Doanh thu B2B:</span><strong className="font-mono text-emerald-700">+${room.dayStats.traderRev.toFixed(2)}</strong></div>
+                  <div className="flex justify-between"><span>Chi phí nhập sỉ:</span><strong className="font-mono text-rose-700">-${room.dayStats.traderCost.toFixed(2)}</strong></div>
+                  <hr className="border-emerald-200" />
+                  <div className="flex justify-between font-extrabold"><span>Lợi nhuận ròng:</span><span className="font-mono">${traderProfit.toFixed(2)}</span></div>
+                  <div className="text-[11px] text-muted pt-1">
+                    Đơn hệ thống hoàn thành: <strong>{room.dayStats.traderOrdersDone}</strong>
+                  </div>
+                </div>
+              </div>
+
+              <div className="bg-amber-100/80 border-2 border-amber-400 rounded-xl p-3.5 text-xs space-y-1">
+                <div className="font-extrabold text-amber-950 flex items-center gap-1.5">
+                  <Trophy className="w-4 h-4 text-amber-600" /> Bài học Kinh tế hôm nay
+                </div>
+                <p className="text-ink/90">
+                  {role === 'restaurant'
+                    ? 'Đặt đúng lượng nguyên liệu theo dự báo thời tiết giúp tối ưu giá vốn (COGS) và không bị đọng hàng tồn kho.'
+                    : 'Cân đối giữa đơn đặt trước của Nhà hàng và đơn phát sinh từ hệ thống giúp tối đa hóa vòng quay vốn.'}
+                </p>
+              </div>
+
+              <button
+                onClick={nextDay}
+                className="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-sm flex items-center justify-center gap-2"
+              >
+                Tiếp tục sang Ngày {room.day + 1} <ArrowRight className="w-4 h-4" />
+              </button>
             </div>
-            <div className="bg-emerald-50 border border-emerald-300 rounded-xl p-4 space-y-1.5">
-              <div className="font-extrabold text-sm text-emerald-900">🚚 Tiểu thương</div>
-              <div>Doanh thu: <strong className="font-mono">${room.dayStats.traderRev.toFixed(2)}</strong></div>
-              <div>Chi phí nhập: <strong className="font-mono">${room.dayStats.traderCost.toFixed(2)}</strong></div>
-              <div>Lợi nhuận: <strong className="font-mono text-emerald-700">${(room.dayStats.traderRev - room.dayStats.traderCost).toFixed(2)}</strong></div>
-              <div>Đơn hệ thống hoàn thành: <strong>{room.dayStats.traderOrdersDone}</strong></div>
-            </div>
           </div>
-          <button
-            onClick={nextDay}
-            className="w-full py-3 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-extrabold text-sm flex items-center justify-center gap-2"
-          >
-            Sang Ngày {room.day + 1} <ArrowRight className="w-4 h-4" />
-          </button>
-        </div>
-      )}
+        );
+      })()}
     </div>
   );
 }
