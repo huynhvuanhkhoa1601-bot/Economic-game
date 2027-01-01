@@ -15,6 +15,7 @@ import {
   Users,
 } from 'lucide-react';
 import type { DishId, IngredientId } from '@shared/types';
+import { DaySummaryModal } from '../tycoon/DaySummaryModal';
 import { socket } from '../socket';
 import {
   computeSystemPrices,
@@ -54,6 +55,7 @@ function createInitialRoom(roomCode: string): OnlineRoomState {
     restaurantName: '',
     restaurantCash: 80,
     restaurantInv: emptyInv(),
+    dishPrices: Object.fromEntries(DISH_LIST.map((d) => [d.id, d.sellPrice])) as Record<DishId, number>,
     restaurantReady: false,
     traderName: '',
     traderCash: 80,
@@ -272,6 +274,19 @@ export function OnlineRoomGame({ onBackToTycoon }: { onBackToTycoon: () => void 
     for (const [ing, qty] of Object.entries(dish.recipe)) {
       if ((room.restaurantInv[ing as IngredientId] || 0) < (qty || 0)) return;
     }
+    const askingPrice = room.dishPrices?.[dishId] ?? dish.sellPrice;
+    const tooExpensive = askingPrice > Math.round(dish.sellPrice * 1.35 * 10) / 10;
+
+    if (tooExpensive) {
+      syncRoom((prev) => ({
+        ...prev,
+        customerOrders: prev.customerOrders.map((o) =>
+          o.id === orderId ? { ...o, status: 'missed', hintVi: `${o.hintVi} — Chê giá $${askingPrice} quá đắt!` } : o
+        ),
+      }));
+      return;
+    }
+
     syncRoom((prev) => {
       const nextInv = { ...prev.restaurantInv };
       for (const [ing, qty] of Object.entries(dish.recipe)) {
@@ -282,11 +297,11 @@ export function OnlineRoomGame({ onBackToTycoon }: { onBackToTycoon: () => void 
       return {
         ...prev,
         restaurantInv: nextInv,
-        restaurantCash: Math.round((prev.restaurantCash + dish.sellPrice) * 100) / 100,
+        restaurantCash: Math.round((prev.restaurantCash + askingPrice) * 100) / 100,
         customerOrders: prev.customerOrders.map((o) => (o.id === orderId ? { ...o, status: 'served' } : o)),
         dayStats: {
           ...prev.dayStats,
-          restRev: Math.round((prev.dayStats.restRev + dish.sellPrice) * 100) / 100,
+          restRev: Math.round((prev.dayStats.restRev + askingPrice) * 100) / 100,
           served: nextServed,
         },
       };
@@ -561,7 +576,23 @@ export function OnlineRoomGame({ onBackToTycoon }: { onBackToTycoon: () => void 
                       {d.tierLabel}
                     </span>
                   </span>
-                  <span className="font-mono font-extrabold text-emerald-700">${d.sellPrice}</span>
+                  <div className="flex items-center gap-1">
+                    <span className="text-[10px] text-muted">Giá bán: $</span>
+                    <input
+                      type="number"
+                      min={1}
+                      max={100}
+                      value={room.dishPrices?.[d.id] ?? d.sellPrice}
+                      onChange={(e) => {
+                        const val = Math.max(1, Number(e.target.value));
+                        syncRoom((prev) => ({
+                          ...prev,
+                          dishPrices: { ...(prev.dishPrices || {}), [d.id]: val },
+                        }));
+                      }}
+                      className="w-14 px-1.5 py-0.5 rounded border border-amber-300 font-mono font-extrabold text-emerald-700 text-right bg-white"
+                    />
+                  </div>
                 </div>
                 <div className="flex flex-wrap gap-1">
                   {Object.entries(d.recipe).map(([ingId, qty]) => {
@@ -734,8 +765,11 @@ export function OnlineRoomGame({ onBackToTycoon }: { onBackToTycoon: () => void 
                         disabled={!canServe}
                         className="w-full py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 text-white font-extrabold flex items-center justify-center gap-1.5 shadow-xs"
                       >
-                        <Check className="w-4 h-4" /> {canServe ? `Phục vụ (+$${ord.price})` : 'Thiếu nguyên liệu'}
+                        <Check className="w-4 h-4" />{' '}
+                        {canServe ? `Phục vụ (+$${room.dishPrices?.[ord.wantedDish] ?? dish.sellPrice})` : 'Thiếu nguyên liệu'}
                       </button>
+                    ) : ord.status === 'missed' ? (
+                      <div className="text-rose-700 font-extrabold text-center py-1">✗ Khách chê giá quá đắt!</div>
                     ) : (
                       <div className="text-emerald-700 font-extrabold text-center py-1">✓ Đã phục vụ xong!</div>
                     )}
@@ -797,90 +831,72 @@ export function OnlineRoomGame({ onBackToTycoon }: { onBackToTycoon: () => void 
         </div>
       )}
 
-      {/* PHASE 3: SUMMARY (Tycoon-style Day Summary Modal) */}
+      {/* PHASE 3: SUMMARY (Full DaySummaryModal for BOTH roles) */}
       {room.phase === 'SUMMARY' && (() => {
-        const restProfit = Math.round((room.dayStats.restRev - room.dayStats.restCost) * 100) / 100;
-        const traderProfit = Math.round((room.dayStats.traderRev - room.dayStats.traderCost) * 100) / 100;
-        const myProfit = role === 'restaurant' ? restProfit : traderProfit;
-        const myName = role === 'restaurant' ? room.restaurantName : room.traderName;
+        const isRest = role === 'restaurant';
+        const rev = isRest ? room.dayStats.restRev : room.dayStats.traderRev;
+        const cost = isRest ? room.dayStats.restCost : room.dayStats.traderCost;
+        const netProfit = Math.round((rev - cost) * 100) / 100;
         const totalDishes =
           room.dayStats.served.everyday + room.dayStats.served.premium + room.dayStats.served.top;
+        const soldCount = isRest ? totalDishes : room.dayStats.traderOrdersDone;
+        const walkedBy = isRest ? room.customerOrders.length : room.systemB2BOrders.length + 1;
+        const missedExpensive = isRest
+          ? room.customerOrders.filter((o) => o.status === 'missed').length
+          : 0;
+        const cashAfter = isRest ? room.restaurantCash : room.traderCash;
+
         return (
-          <div className="fixed inset-0 z-50 bg-ink/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
-            <div className="bg-[#FFFBEB] border-2 border-amber-400 rounded-2xl max-w-2xl w-full max-h-[92vh] overflow-y-auto shadow-2xl p-4 sm:p-6 space-y-4">
-              <div className="flex items-start justify-between gap-3 border-2 border-dashed border-amber-300 bg-white/90 rounded-xl p-3.5">
-                <div>
-                  <div className="text-[10px] font-bold text-amber-700 uppercase">Báo cáo kinh doanh cuối ngày</div>
-                  <h3 className="text-xl font-extrabold text-ink">
-                    Ngày {room.day} · {myName}
-                  </h3>
-                  <span className="inline-block mt-1 px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 text-xs font-bold border border-amber-300">
-                    {room.forecast.icon} {room.forecast.nameVi}
-                  </span>
-                </div>
-                <div
-                  className={`px-3 py-2 rounded-xl border-2 text-right ${
-                    myProfit >= 0
-                      ? 'bg-emerald-50 border-emerald-400 text-emerald-700'
-                      : 'bg-rose-50 border-rose-400 text-rose-700'
-                  }`}
-                >
-                  <div className="text-[10px] font-bold uppercase">Lợi nhuận của bạn</div>
-                  <div className="text-xl font-extrabold font-mono">
-                    {myProfit >= 0 ? '+' : ''}${myProfit.toFixed(2)}
-                  </div>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
-                <div className="bg-orange-50/90 border-2 border-orange-300 rounded-xl p-3.5 space-y-1.5">
-                  <div className="font-extrabold text-sm text-orange-900 flex items-center justify-between">
-                    <span>🍲 {room.restaurantName}</span>
-                    {restProfit >= traderProfit && <span className="text-[10px] bg-amber-400 text-ink px-2 py-0.5 rounded-full">🏆 Dẫn đầu</span>}
-                  </div>
-                  <div className="flex justify-between"><span>Doanh thu bán món:</span><strong className="font-mono text-emerald-700">+${room.dayStats.restRev.toFixed(2)}</strong></div>
-                  <div className="flex justify-between"><span>Chi phí nhập hàng:</span><strong className="font-mono text-rose-700">-${room.dayStats.restCost.toFixed(2)}</strong></div>
-                  <hr className="border-orange-200" />
-                  <div className="flex justify-between font-extrabold"><span>Lợi nhuận ròng:</span><span className="font-mono">${restProfit.toFixed(2)}</span></div>
-                  <div className="text-[11px] text-muted pt-1">
-                    Đã phục vụ {totalDishes} món (Bình dân {room.dayStats.served.everyday} · Cao cấp {room.dayStats.served.premium} · Đặc biệt {room.dayStats.served.top})
-                  </div>
-                </div>
-
-                <div className="bg-emerald-50/90 border-2 border-emerald-300 rounded-xl p-3.5 space-y-1.5">
-                  <div className="font-extrabold text-sm text-emerald-900 flex items-center justify-between">
-                    <span>🚚 {room.traderName}</span>
-                    {traderProfit > restProfit && <span className="text-[10px] bg-amber-400 text-ink px-2 py-0.5 rounded-full">🏆 Dẫn đầu</span>}
-                  </div>
-                  <div className="flex justify-between"><span>Doanh thu B2B:</span><strong className="font-mono text-emerald-700">+${room.dayStats.traderRev.toFixed(2)}</strong></div>
-                  <div className="flex justify-between"><span>Chi phí nhập sỉ:</span><strong className="font-mono text-rose-700">-${room.dayStats.traderCost.toFixed(2)}</strong></div>
-                  <hr className="border-emerald-200" />
-                  <div className="flex justify-between font-extrabold"><span>Lợi nhuận ròng:</span><span className="font-mono">${traderProfit.toFixed(2)}</span></div>
-                  <div className="text-[11px] text-muted pt-1">
-                    Đơn hệ thống hoàn thành: <strong>{room.dayStats.traderOrdersDone}</strong>
-                  </div>
-                </div>
-              </div>
-
-              <div className="bg-amber-100/80 border-2 border-amber-400 rounded-xl p-3.5 text-xs space-y-1">
-                <div className="font-extrabold text-amber-950 flex items-center gap-1.5">
-                  <Trophy className="w-4 h-4 text-amber-600" /> Bài học Kinh tế hôm nay
-                </div>
-                <p className="text-ink/90">
-                  {role === 'restaurant'
-                    ? 'Đặt đúng lượng nguyên liệu theo dự báo thời tiết giúp tối ưu giá vốn (COGS) và không bị đọng hàng tồn kho.'
-                    : 'Cân đối giữa đơn đặt trước của Nhà hàng và đơn phát sinh từ hệ thống giúp tối đa hóa vòng quay vốn.'}
-                </p>
-              </div>
-
-              <button
-                onClick={nextDay}
-                className="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-sm flex items-center justify-center gap-2"
-              >
-                Tiếp tục sang Ngày {room.day + 1} <ArrowRight className="w-4 h-4" />
-              </button>
-            </div>
-          </div>
+          <DaySummaryModal
+            standName={isRest ? room.restaurantName : room.traderName}
+            onClose={nextDay}
+            summary={{
+              day: room.day,
+              role: isRest ? 'restaurant' : 'seller',
+              eventId: 'mekong_floods',
+              dinerId: 'teacher_ngoc',
+              unitsSold: soldCount,
+              soldCount,
+              walkedBy,
+              maxCapacity: walkedBy,
+              peakHour: '12p',
+              avgQuality: soldCount > 0 ? 4.5 : 0,
+              regularsServed: Math.min(soldCount, 2),
+              totalRegulars: 3,
+              hourlyStats: [
+                { hour: '9a', walkedBy: 1, bought: soldCount > 0 ? 1 : 0 },
+                { hour: '12p', walkedBy: Math.max(1, walkedBy - 2), bought: Math.max(0, soldCount - 1) },
+                { hour: '5p', walkedBy: 1, bought: soldCount > 1 ? 1 : 0 },
+              ],
+              lostReasons: {
+                outOfStock: Math.max(0, walkedBy - soldCount - missedExpensive),
+                wrongTaste: 0,
+                tooExpensive: missedExpensive,
+                lineTooLong: 0,
+              },
+              revenue: rev,
+              cogs: cost,
+              whatIfCogs: { FIFO: cost, LIFO: cost, WEIGHTED_AVERAGE: cost },
+              rentCost: 0,
+              marketingCost: 0,
+              interestPaid: 0,
+              netProfit,
+              cashBefore: Math.round((cashAfter - netProfit) * 100) / 100,
+              cashAfter,
+              repChange: soldCount * 0.05,
+              goalCompleted: soldCount >= 3,
+              goalTitle: isRest ? 'Phục vụ từ 3 món trở lên' : 'Hoàn thành từ 3 đơn B2B trở lên',
+              goalRewardCash: 0,
+              ingredientsUsed: {},
+              spoilageCount: 0,
+              spoilageDetails: [],
+              feedbackList: missedExpensive > 0 ? ['Một số khách chê giá bán quá cao!'] : [],
+              topFeedback: missedExpensive > 0 ? 'Khách chê giá quá đắt!' : 'Ngày kinh doanh thuận lợi!',
+              history3Days: [
+                { day: room.day, profit: netProfit, units: soldCount },
+              ],
+            }}
+          />
         );
       })()}
     </div>

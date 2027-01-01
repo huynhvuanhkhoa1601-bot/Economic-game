@@ -64,6 +64,7 @@ export interface OnlineRoomState {
   restaurantName: string;
   restaurantCash: number;
   restaurantInv: Record<IngredientId, number>;
+  dishPrices: Record<DishId, number>;
   restaurantReady: boolean;
   traderName: string;
   traderCash: number;
