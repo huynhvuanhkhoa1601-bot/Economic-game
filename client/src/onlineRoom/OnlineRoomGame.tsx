@@ -51,11 +51,11 @@ function createInitialRoom(roomCode: string): OnlineRoomState {
     timeLeft: 120,
     forecast,
     systemPrices,
-    restaurantName: 'Nhà hàng Phố',
+    restaurantName: '',
     restaurantCash: 80,
     restaurantInv: emptyInv(),
     restaurantReady: false,
-    traderName: 'Tiểu thương Chợ Lớn',
+    traderName: '',
     traderCash: 80,
     traderInv: emptyInv(),
     traderReady: false,
@@ -167,11 +167,11 @@ export function OnlineRoomGame({ onBackToTycoon }: { onBackToTycoon: () => void 
   const createNewRoom = () => {
     const code = `MF${Math.floor(1000 + Math.random() * 9000)}`;
     const base = createInitialRoom(code);
-    const name = playerName.trim() || (role === 'restaurant' ? 'Nhà hàng Phố' : 'Tiểu thương Chợ Lớn');
+    const name = playerName.trim() || (role === 'restaurant' ? 'Nhà hàng 1' : 'Tiểu thương 1');
     const next: OnlineRoomState = {
       ...base,
-      restaurantName: role === 'restaurant' ? name : base.restaurantName,
-      traderName: role === 'trader' ? name : base.traderName,
+      restaurantName: role === 'restaurant' ? name : '',
+      traderName: role === 'trader' ? name : '',
     };
     setRoom(next);
     setRoomInput(code);
@@ -182,12 +182,15 @@ export function OnlineRoomGame({ onBackToTycoon }: { onBackToTycoon: () => void 
     const code = roomInput.trim().toUpperCase();
     if (!code) return;
     const base = createInitialRoom(code);
-    const name = playerName.trim() || (role === 'restaurant' ? 'Nhà hàng Phố' : 'Tiểu thương Chợ Lớn');
-    syncRoom(() => ({
-      ...base,
-      restaurantName: role === 'restaurant' ? name : base.restaurantName,
-      traderName: role === 'trader' ? name : base.traderName,
-    }));
+    const name = playerName.trim() || (role === 'restaurant' ? 'Nhà hàng 1' : 'Tiểu thương 1');
+    syncRoom((prev) => {
+      const target = prev.roomCode === code ? prev : base;
+      return {
+        ...target,
+        restaurantName: role === 'restaurant' ? name : target.restaurantName,
+        traderName: role === 'trader' ? name : target.traderName,
+      };
+    });
     setInRoom(true);
   };
 
@@ -435,11 +438,19 @@ export function OnlineRoomGame({ onBackToTycoon }: { onBackToTycoon: () => void 
           <div className="grid grid-cols-2 gap-3 text-left text-xs pt-2">
             <div className="p-3 rounded-xl bg-orange-50 border border-orange-200">
               <div className="font-bold text-orange-800">🍲 Nhà hàng</div>
-              <div className="font-extrabold text-sm text-ink mt-0.5">{room.restaurantName}</div>
+              {room.restaurantName ? (
+                <div className="font-extrabold text-sm text-ink mt-0.5">{room.restaurantName}</div>
+              ) : (
+                <div className="italic text-muted mt-0.5">Đang chờ người chơi vào...</div>
+              )}
             </div>
             <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200">
               <div className="font-bold text-emerald-800">🚚 Tiểu thương</div>
-              <div className="font-extrabold text-sm text-ink mt-0.5">{room.traderName}</div>
+              {room.traderName ? (
+                <div className="font-extrabold text-sm text-ink mt-0.5">{room.traderName}</div>
+              ) : (
+                <div className="italic text-muted mt-0.5">Đang chờ người chơi vào...</div>
+              )}
             </div>
           </div>
 
