@@ -181,17 +181,10 @@ export function OnlineRoomGame({ onBackToTycoon }: { onBackToTycoon: () => void 
   const joinExistingRoom = () => {
     const code = roomInput.trim().toUpperCase();
     if (!code) return;
-    const base = createInitialRoom(code);
     const name = playerName.trim() || (role === 'restaurant' ? 'Nhà hàng 1' : 'Tiểu thương 1');
-    syncRoom((prev) => {
-      const target = prev.roomCode === code ? prev : base;
-      return {
-        ...target,
-        restaurantName: role === 'restaurant' ? name : target.restaurantName,
-        traderName: role === 'trader' ? name : target.traderName,
-      };
-    });
+    setRoom((prev) => ({ ...prev, roomCode: code }));
     setInRoom(true);
+    socket.emit('online_room:claim_role', { roomCode: code, role, name });
   };
 
   const startPrepPhase = () => {

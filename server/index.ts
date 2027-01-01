@@ -116,6 +116,18 @@ io.on('connection', (socket) => {
     }
   });
 
+  socket.on('online_room:claim_role', (payload: { roomCode: string; role: 'restaurant' | 'trader'; name: string }) => {
+    const code = String(payload?.roomCode || '').trim().toUpperCase();
+    if (!code) return;
+    socket.join(`online:${code}`);
+    const existing = onlineRooms.get(code) as Record<string, unknown> | undefined;
+    if (existing) {
+      if (payload.role === 'restaurant') existing.restaurantName = payload.name;
+      else existing.traderName = payload.name;
+      io.to(`online:${code}`).emit('online_room:state', existing);
+    }
+  });
+
   socket.on('online_room:sync', (payload: { roomCode: string; state: unknown }) => {
     const code = String(payload?.roomCode || '').trim().toUpperCase();
     if (!code || !payload?.state) return;
