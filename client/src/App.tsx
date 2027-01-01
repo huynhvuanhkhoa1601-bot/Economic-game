@@ -24,6 +24,7 @@ import { t, UI_COPY } from './i18n';
 import { LocalMarketEngine, type ActionDispatcher } from './localEngine';
 import { apiUrl, emitAck, IS_VERCEL_WITHOUT_BACKEND, socket } from './socket';
 import { TycoonGame } from './tycoon/TycoonGame';
+import { OnlineRoomGame } from './onlineRoom/OnlineRoomGame';
 
 interface RoomInfoPreview {
   roomCode: string;
@@ -424,6 +425,8 @@ export function App() {
       <main className="flex-1 pt-2">
         {!showMultiplayer && !snapshot ? (
           <TycoonGame onOpenMultiplayer={() => setShowMultiplayer(true)} />
+        ) : showMultiplayer ? (
+          <OnlineRoomGame onBackToTycoon={() => setShowMultiplayer(false)} />
         ) : !snapshot ? (
           <div className="max-w-5xl mx-auto px-4 pb-12 space-y-6">
             <div className="flex justify-start">

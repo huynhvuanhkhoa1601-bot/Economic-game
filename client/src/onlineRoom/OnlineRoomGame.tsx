@@ -1,0 +1,661 @@
+import React, { useEffect, useState } from 'react';
+import {
+  ArrowRight,
+  Check,
+  ChefHat,
+  Clock,
+  CloudRain,
+  Package,
+  Play,
+  Send,
+  ShoppingBag,
+  Store,
+  Trophy,
+  Truck,
+  Users,
+} from 'lucide-react';
+import type { DishId, IngredientId } from '@shared/types';
+import {
+  computeSystemPrices,
+  DISH_LIST,
+  FORECASTS,
+  generateCustomerOrders,
+  generateSystemB2BOrders,
+  INGREDIENT_LIST,
+} from './roomData';
+import type { OnlineRole, OnlineRoomState } from './types';
+
+function emptyInv(): Record<IngredientId, number> {
+  return {
+    rice_paper: 0,
+    fresh_herbs: 0,
+    tomato: 0,
+    garlic: 0,
+    rice: 0,
+    rice_noodles: 0,
+    tofu: 0,
+    chicken: 0,
+    shrimp: 0,
+    beef: 0,
+  };
+}
+
+function createInitialRoom(roomCode: string): OnlineRoomState {
+  const forecast = FORECASTS[0];
+  const systemPrices = computeSystemPrices(forecast);
+  return {
+    roomCode,
+    day: 1,
+    phase: 'LOBBY',
+    timeLeft: 120,
+    forecast,
+    systemPrices,
+    restaurantCash: 80,
+    restaurantInv: emptyInv(),
+    restaurantReady: false,
+    traderCash: 80,
+    traderInv: emptyInv(),
+    traderReady: false,
+    invoice: { id: 'inv-1', items: [], status: 'draft', totalB2BPrice: 0 },
+    customerOrders: [],
+    systemB2BOrders: [],
+    dayStats: {
+      restRev: 0,
+      restCost: 0,
+      served: { everyday: 0, premium: 0, top: 0 },
+      traderRev: 0,
+      traderCost: 0,
+      traderOrdersDone: 0,
+    },
+    history: [],
+  };
+}
+
+export function OnlineRoomGame({ onBackToTycoon }: { onBackToTycoon: () => void }) {
+  const [roomInput, setRoomInput] = useState('BUMA01');
+  const [role, setRole] = useState<OnlineRole>('restaurant');
+  const [room, setRoom] = useState<OnlineRoomState>(() => createInitialRoom('BUMA01'));
+  const [draftQty, setDraftQty] = useState<Record<IngredientId, number>>(emptyInv);
+
+  // Sync across browser tabs in the same room via BroadcastChannel
+  useEffect(() => {
+    const channel = new BroadcastChannel(`market_frenzy_room_${room.roomCode}`);
+    channel.onmessage = (e) => {
+      if (e.data && e.data.roomCode === room.roomCode) {
+        setRoom(e.data as OnlineRoomState);
+      }
+    };
+    return () => channel.close();
+  }, [room.roomCode]);
+
+  const syncRoom = (updater: (prev: OnlineRoomState) => OnlineRoomState) => {
+    setRoom((prev) => {
+      const next = updater(prev);
+      try {
+        const ch = new BroadcastChannel(`market_frenzy_room_${next.roomCode}`);
+        ch.postMessage(next);
+        ch.close();
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  };
+
+  // Countdown timer for PREP and SELLING
+  useEffect(() => {
+    if (room.phase !== 'PREP' && room.phase !== 'SELLING') return;
+    const t = setInterval(() => {
+      syncRoom((prev) => {
+        if (prev.timeLeft <= 1) {
+          if (prev.phase === 'PREP') {
+            return {
+              ...prev,
+              phase: 'SELLING',
+              timeLeft: 90,
+              customerOrders: generateCustomerOrders(prev.forecast),
+              systemB2BOrders: generateSystemB2BOrders(prev.systemPrices),
+            };
+          }
+          // SELLING -> SUMMARY
+          const restProfit = Math.round((prev.dayStats.restRev - prev.dayStats.restCost) * 100) / 100;
+          const traderProfit = Math.round((prev.dayStats.traderRev - prev.dayStats.traderCost) * 100) / 100;
+          return {
+            ...prev,
+            phase: 'SUMMARY',
+            timeLeft: 0,
+            history: [
+              ...prev.history,
+              {
+                day: prev.day,
+                restaurantRevenue: prev.dayStats.restRev,
+                restaurantCost: prev.dayStats.restCost,
+                restaurantProfit: restProfit,
+                dishesServed: prev.dayStats.served,
+                traderRevenue: prev.dayStats.traderRev,
+                traderCost: prev.dayStats.traderCost,
+                traderProfit: traderProfit,
+                traderOrdersDone: prev.dayStats.traderOrdersDone,
+              },
+            ],
+          };
+        }
+        return { ...prev, timeLeft: prev.timeLeft - 1 };
+      });
+    }, 1000);
+    return () => clearInterval(t);
+  }, [room.phase, room.roomCode]);
+
+  const startPrepPhase = () => {
+    const code = roomInput.trim().toUpperCase() || 'BUMA01';
+    const base = createInitialRoom(code);
+    syncRoom(() => ({ ...base, phase: 'PREP', timeLeft: 120 }));
+  };
+
+  const sendInvoice = () => {
+    const items = INGREDIENT_LIST.filter((i) => draftQty[i.id] > 0).map((i) => ({
+      ingredientId: i.id,
+      qty: draftQty[i.id],
+    }));
+    if (items.length === 0) return;
+    const totalB2BPrice =
+      Math.round(items.reduce((s, it) => s + room.systemPrices[it.ingredientId] * 1.25 * it.qty, 0) * 100) / 100;
+
+    syncRoom((prev) => ({
+      ...prev,
+      invoice: { id: `inv-${prev.day}`, items, status: 'sent', totalB2BPrice },
+    }));
+  };
+
+  const traderBuyFromSystem = (ingId: IngredientId, qty: number) => {
+    const cost = Math.round(room.systemPrices[ingId] * qty * 100) / 100;
+    if (room.traderCash < cost) return;
+    syncRoom((prev) => ({
+      ...prev,
+      traderCash: Math.round((prev.traderCash - cost) * 100) / 100,
+      traderInv: { ...prev.traderInv, [ingId]: prev.traderInv[ingId] + qty },
+      dayStats: { ...prev.dayStats, traderCost: Math.round((prev.dayStats.traderCost + cost) * 100) / 100 },
+    }));
+  };
+
+  const fulfillInvoiceToRestaurant = () => {
+    if (room.invoice.status !== 'sent') return;
+    for (const it of room.invoice.items) {
+      if (room.traderInv[it.ingredientId] < it.qty) return;
+    }
+    const price = room.invoice.totalB2BPrice;
+    if (room.restaurantCash < price) return;
+
+    syncRoom((prev) => {
+      const nextTraderInv = { ...prev.traderInv };
+      const nextRestInv = { ...prev.restaurantInv };
+      for (const it of prev.invoice.items) {
+        nextTraderInv[it.ingredientId] -= it.qty;
+        nextRestInv[it.ingredientId] += it.qty;
+      }
+      return {
+        ...prev,
+        traderInv: nextTraderInv,
+        restaurantInv: nextRestInv,
+        traderCash: Math.round((prev.traderCash + price) * 100) / 100,
+        restaurantCash: Math.round((prev.restaurantCash - price) * 100) / 100,
+        invoice: { ...prev.invoice, status: 'fulfilled' },
+        dayStats: {
+          ...prev.dayStats,
+          restCost: Math.round((prev.dayStats.restCost + price) * 100) / 100,
+          traderRev: Math.round((prev.dayStats.traderRev + price) * 100) / 100,
+        },
+      };
+    });
+  };
+
+  const toggleReady = (who: OnlineRole) => {
+    syncRoom((prev) => {
+      const restReady = who === 'restaurant' ? !prev.restaurantReady : prev.restaurantReady;
+      const tradReady = who === 'trader' ? !prev.traderReady : prev.traderReady;
+      if (restReady && tradReady) {
+        return {
+          ...prev,
+          restaurantReady: false,
+          traderReady: false,
+          phase: 'SELLING',
+          timeLeft: 90,
+          customerOrders: generateCustomerOrders(prev.forecast),
+          systemB2BOrders: generateSystemB2BOrders(prev.systemPrices),
+        };
+      }
+      return { ...prev, restaurantReady: restReady, traderReady: tradReady };
+    });
+  };
+
+  const serveCustomer = (orderId: string, dishId: DishId) => {
+    const dish = DISH_LIST.find((d) => d.id === dishId)!;
+    for (const [ing, qty] of Object.entries(dish.recipe)) {
+      if ((room.restaurantInv[ing as IngredientId] || 0) < (qty || 0)) return;
+    }
+    syncRoom((prev) => {
+      const nextInv = { ...prev.restaurantInv };
+      for (const [ing, qty] of Object.entries(dish.recipe)) {
+        nextInv[ing as IngredientId] -= qty || 0;
+      }
+      const nextServed = { ...prev.dayStats.served };
+      nextServed[dish.tier] += 1;
+      return {
+        ...prev,
+        restaurantInv: nextInv,
+        restaurantCash: Math.round((prev.restaurantCash + dish.sellPrice) * 100) / 100,
+        customerOrders: prev.customerOrders.map((o) => (o.id === orderId ? { ...o, status: 'served' } : o)),
+        dayStats: {
+          ...prev.dayStats,
+          restRev: Math.round((prev.dayStats.restRev + dish.sellPrice) * 100) / 100,
+          served: nextServed,
+        },
+      };
+    });
+  };
+
+  const fulfillSystemB2B = (orderId: string) => {
+    const ord = room.systemB2BOrders.find((o) => o.id === orderId);
+    if (!ord || ord.status !== 'pending') return;
+    if (room.traderInv[ord.ingredientId] < ord.qty) return;
+    const rev = Math.round(ord.offerPrice * ord.qty * 100) / 100;
+    syncRoom((prev) => ({
+      ...prev,
+      traderInv: { ...prev.traderInv, [ord.ingredientId]: prev.traderInv[ord.ingredientId] - ord.qty },
+      traderCash: Math.round((prev.traderCash + rev) * 100) / 100,
+      systemB2BOrders: prev.systemB2BOrders.map((o) => (o.id === orderId ? { ...o, status: 'fulfilled' } : o)),
+      dayStats: {
+        ...prev.dayStats,
+        traderRev: Math.round((prev.dayStats.traderRev + rev) * 100) / 100,
+        traderOrdersDone: prev.dayStats.traderOrdersDone + 1,
+      },
+    }));
+  };
+
+  const nextDay = () => {
+    const nextForecast = FORECASTS[room.day % FORECASTS.length];
+    const nextPrices = computeSystemPrices(nextForecast);
+    setDraftQty(emptyInv());
+    syncRoom((prev) => ({
+      ...prev,
+      day: prev.day + 1,
+      phase: 'PREP',
+      timeLeft: 120,
+      forecast: nextForecast,
+      systemPrices: nextPrices,
+      restaurantReady: false,
+      traderReady: false,
+      invoice: { id: `inv-${prev.day + 1}`, items: [], status: 'draft', totalB2BPrice: 0 },
+      dayStats: {
+        restRev: 0,
+        restCost: 0,
+        served: { everyday: 0, premium: 0, top: 0 },
+        traderRev: 0,
+        traderCost: 0,
+        traderOrdersDone: 0,
+      },
+    }));
+  };
+
+  if (room.phase === 'LOBBY') {
+    return (
+      <div className="max-w-3xl mx-auto px-4 py-8 space-y-6">
+        <button onClick={onBackToTycoon} className="text-xs font-bold text-ink hover:underline">
+          ← Quay lại chế độ Chơi đơn (Tycoon)
+        </button>
+
+        <div className="bg-white border-2 border-amber-300 rounded-2xl p-6 shadow-md space-y-5">
+          <div className="flex items-center gap-2 text-amber-700 font-extrabold text-xs uppercase">
+            <Users className="w-4 h-4" /> Phòng Chơi Online 2 Vai Trò
+          </div>
+          <h1 className="text-2xl font-extrabold text-ink">Nhà Hàng & Tiểu Thương</h1>
+          <p className="text-sm text-muted">
+            Nhập mã phòng chung (có thể mở 2 tab trình duyệt cùng mã phòng để 2 người chơi thật với nhau), chọn vai trò và bắt đầu!
+          </p>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-xs font-bold text-ink mb-1">Mã phòng (Room Code)</label>
+              <input
+                value={roomInput}
+                onChange={(e) => setRoomInput(e.target.value.toUpperCase())}
+                className="w-full px-3 py-2 rounded-xl border border-amber-300 font-mono font-bold uppercase"
+                placeholder="VD: BUMA01"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-ink mb-1">Chọn vai trò của bạn</label>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  onClick={() => setRole('restaurant')}
+                  className={`py-2 px-3 rounded-xl border-2 font-bold text-xs flex items-center justify-center gap-1.5 ${
+                    role === 'restaurant'
+                      ? 'bg-orange-500 text-white border-orange-600'
+                      : 'bg-orange-50 text-orange-900 border-orange-200'
+                  }`}
+                >
+                  <ChefHat className="w-4 h-4" /> Nhà hàng
+                </button>
+                <button
+                  onClick={() => setRole('trader')}
+                  className={`py-2 px-3 rounded-xl border-2 font-bold text-xs flex items-center justify-center gap-1.5 ${
+                    role === 'trader'
+                      ? 'bg-emerald-600 text-white border-emerald-700'
+                      : 'bg-emerald-50 text-emerald-900 border-emerald-200'
+                  }`}
+                >
+                  <Store className="w-4 h-4" /> Tiểu thương
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <button
+            onClick={startPrepPhase}
+            className="w-full py-3 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-extrabold text-sm flex items-center justify-center gap-2"
+          >
+            <Play className="w-4 h-4 fill-white" /> Vào Phòng & Bắt đầu Ngày 1
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="max-w-7xl mx-auto px-4 pb-12 space-y-4">
+      {/* TOP BAR */}
+      <div className="bg-white border-2 border-amber-300 rounded-2xl p-3 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          <span className="px-2.5 py-1 rounded-full bg-amber-100 font-mono font-extrabold">
+            Phòng: {room.roomCode} · Ngày {room.day}
+          </span>
+          <span className="px-2.5 py-1 rounded-full bg-ink text-white font-bold flex items-center gap-1">
+            <Clock className="w-3.5 h-3.5" />
+            {room.phase === 'PREP' ? 'GĐ 1: Chuẩn bị & Nhập hàng' : room.phase === 'SELLING' ? 'GĐ 2: Mở cửa Bán hàng' : 'Tổng kết'} ({room.timeLeft}s)
+          </span>
+        </div>
+
+        {/* Role Switcher for easy testing */}
+        <div className="flex items-center gap-2 text-xs">
+          <button
+            onClick={() => setRole('restaurant')}
+            className={`px-3 py-1 rounded-lg font-bold ${
+              role === 'restaurant' ? 'bg-orange-500 text-white' : 'bg-orange-50 text-orange-800'
+            }`}
+          >
+            🍲 Nhà hàng (${room.restaurantCash.toFixed(1)})
+          </button>
+          <button
+            onClick={() => setRole('trader')}
+            className={`px-3 py-1 rounded-lg font-bold ${
+              role === 'trader' ? 'bg-emerald-600 text-white' : 'bg-emerald-50 text-emerald-800'
+            }`}
+          >
+            🚚 Tiểu thương (${room.traderCash.toFixed(1)})
+          </button>
+          <button onClick={onBackToTycoon} className="px-2.5 py-1 rounded-lg bg-gray-100 font-bold text-ink">
+            Thoát
+          </button>
+        </div>
+      </div>
+
+      {/* WEATHER FORECAST BANNER */}
+      <div className="bg-amber-50 border-2 border-dashed border-amber-300 rounded-2xl p-3.5 flex items-center gap-3 text-xs">
+        <span className="text-2xl">{room.forecast.icon}</span>
+        <div>
+          <div className="font-extrabold text-ink flex items-center gap-1.5">
+            <CloudRain className="w-4 h-4 text-amber-700" /> Dự báo: {room.forecast.nameVi}
+          </div>
+          <div className="text-muted">{room.forecast.hintVi}</div>
+        </div>
+      </div>
+
+      {/* PHASE 1: PREP */}
+      {room.phase === 'PREP' && role === 'restaurant' && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+          <div className="lg:col-span-7 bg-orange-50/70 border-2 border-orange-300 rounded-2xl p-4 space-y-3">
+            <h2 className="font-extrabold text-orange-900 flex items-center gap-1.5">
+              <ChefHat className="w-5 h-5" /> Nhà hàng: Lên Hóa đơn đặt Tiểu thương
+            </h2>
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs">
+              {INGREDIENT_LIST.map((ing) => (
+                <div key={ing.id} className="bg-white border border-orange-200 rounded-xl p-2 flex items-center justify-between">
+                  <div>
+                    <div className="font-bold">{ing.nameVi}</div>
+                    <div className="text-[11px] text-muted">Kho: {room.restaurantInv[ing.id]}</div>
+                  </div>
+                  <input
+                    type="number"
+                    min={0}
+                    max={50}
+                    value={draftQty[ing.id]}
+                    onChange={(e) => setDraftQty((p) => ({ ...p, [ing.id]: Math.max(0, Number(e.target.value)) }))}
+                    className="w-12 px-1.5 py-1 border rounded-lg text-center font-mono font-bold"
+                  />
+                </div>
+              ))}
+            </div>
+            <div className="flex gap-2">
+              <button
+                onClick={sendInvoice}
+                disabled={room.invoice.status !== 'draft'}
+                className="flex-1 py-2.5 rounded-xl bg-orange-500 hover:bg-orange-600 disabled:opacity-50 text-white font-extrabold text-xs flex items-center justify-center gap-1.5"
+              >
+                <Send className="w-4 h-4" />
+                {room.invoice.status === 'draft'
+                  ? 'Gửi Hóa đơn cho Tiểu thương'
+                  : room.invoice.status === 'sent'
+                    ? 'Đã gửi — Chờ Tiểu thương giao'
+                    : 'Đã nhận đủ hàng!'}
+              </button>
+              <button
+                onClick={() => toggleReady('restaurant')}
+                className={`px-4 py-2.5 rounded-xl font-extrabold text-xs ${
+                  room.restaurantReady ? 'bg-emerald-600 text-white' : 'bg-ink text-white'
+                }`}
+              >
+                {room.restaurantReady ? '✓ Đã Sẵn sàng' : 'Sẵn sàng'}
+              </button>
+            </div>
+          </div>
+
+          <div className="lg:col-span-5 bg-white border-2 border-orange-200 rounded-2xl p-4 space-y-2 text-xs">
+            <h3 className="font-extrabold text-ink">Tham khảo 7 Món ăn</h3>
+            {DISH_LIST.map((d) => (
+              <div key={d.id} className="flex justify-between border-b border-orange-100 pb-1">
+                <span>
+                  <strong>{d.nameVi}</strong> ({d.tierLabel})
+                </span>
+                <span className="font-mono font-bold text-orange-700">${d.sellPrice}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {room.phase === 'PREP' && role === 'trader' && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+          <div className="lg:col-span-7 bg-emerald-50/70 border-2 border-emerald-300 rounded-2xl p-4 space-y-3">
+            <h2 className="font-extrabold text-emerald-900 flex items-center gap-1.5">
+              <Package className="w-5 h-5" /> Tiểu thương: Nhập sỉ từ Hệ thống
+            </h2>
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs">
+              {INGREDIENT_LIST.map((ing) => {
+                const p = room.systemPrices[ing.id];
+                return (
+                  <div key={ing.id} className="bg-white border border-emerald-200 rounded-xl p-2 space-y-1">
+                    <div className="flex justify-between font-bold">
+                      <span>{ing.nameVi}</span>
+                      <span className="font-mono text-emerald-700">${p}</span>
+                    </div>
+                    <div className="text-[11px] text-muted">Kho: {room.traderInv[ing.id]}</div>
+                    <button
+                      onClick={() => traderBuyFromSystem(ing.id, 5)}
+                      disabled={room.traderCash < p * 5}
+                      className="w-full py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 text-white font-bold"
+                    >
+                      +5 (${(p * 5).toFixed(1)})
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="lg:col-span-5 bg-white border-2 border-emerald-300 rounded-2xl p-4 space-y-3 text-xs">
+            <h3 className="font-extrabold text-emerald-900 flex items-center gap-1.5">
+              <Truck className="w-4 h-4" /> Hóa đơn từ Nhà hàng
+            </h3>
+            {room.invoice.items.length === 0 ? (
+              <div className="text-muted italic">Nhà hàng đang lên hóa đơn...</div>
+            ) : (
+              <div className="space-y-2">
+                {room.invoice.items.map((it) => {
+                  const ing = INGREDIENT_LIST.find((i) => i.id === it.ingredientId)!;
+                  return (
+                    <div key={it.ingredientId} className="flex justify-between">
+                      <span>{ing.nameVi} × {it.qty}</span>
+                      <span className="font-mono">Kho có: {room.traderInv[it.ingredientId]}</span>
+                    </div>
+                  );
+                })}
+                <div className="font-bold text-emerald-700">Tổng thu B2B: ${room.invoice.totalB2BPrice}</div>
+                <button
+                  onClick={fulfillInvoiceToRestaurant}
+                  disabled={room.invoice.status !== 'sent'}
+                  className="w-full py-2 rounded-xl bg-emerald-600 disabled:opacity-40 text-white font-extrabold"
+                >
+                  {room.invoice.status === 'fulfilled' ? '✓ Đã giao cho Nhà hàng' : 'Giao hàng & Thu tiền'}
+                </button>
+              </div>
+            )}
+            <button
+              onClick={() => toggleReady('trader')}
+              className={`w-full py-2.5 rounded-xl font-extrabold ${
+                room.traderReady ? 'bg-emerald-600 text-white' : 'bg-ink text-white'
+              }`}
+            >
+              {room.traderReady ? '✓ Đã Sẵn sàng' : 'Sẵn sàng mở bán'}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* PHASE 2: SELLING */}
+      {room.phase === 'SELLING' && role === 'restaurant' && (
+        <div className="bg-orange-50/70 border-2 border-orange-300 rounded-2xl p-4 space-y-3">
+          <h2 className="font-extrabold text-orange-900 flex items-center gap-1.5">
+            <ShoppingBag className="w-5 h-5" /> Mở cửa Bán hàng — Phục vụ Thực khách
+          </h2>
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
+            {room.customerOrders.map((ord) => (
+              <div
+                key={ord.id}
+                className={`p-3 rounded-xl border-2 space-y-2 ${
+                  ord.status === 'served' ? 'bg-emerald-50 border-emerald-300' : 'bg-white border-orange-200'
+                }`}
+              >
+                <div className="flex justify-between font-extrabold">
+                  <span>{ord.customerName}</span>
+                  <span className="text-orange-700 font-mono">${ord.price}</span>
+                </div>
+                <div className="text-muted">{ord.hintVi}</div>
+                {ord.status === 'waiting' ? (
+                  <button
+                    onClick={() => serveCustomer(ord.id, ord.wantedDish)}
+                    className="w-full py-1.5 rounded-lg bg-orange-500 hover:bg-orange-600 text-white font-bold flex items-center justify-center gap-1"
+                  >
+                    <Check className="w-3.5 h-3.5" /> Phục vụ món này
+                  </button>
+                ) : (
+                  <div className="text-emerald-700 font-bold">✓ Đã phục vụ</div>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {room.phase === 'SELLING' && role === 'trader' && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+          <div className="lg:col-span-5 bg-emerald-50/70 border-2 border-emerald-300 rounded-2xl p-4 space-y-2 text-xs">
+            <h3 className="font-extrabold text-emerald-900">Tiếp tục nhập sỉ</h3>
+            <div className="grid grid-cols-2 gap-2">
+              {INGREDIENT_LIST.map((ing) => (
+                <button
+                  key={ing.id}
+                  onClick={() => traderBuyFromSystem(ing.id, 5)}
+                  className="p-2 bg-white border border-emerald-200 rounded-xl text-left hover:bg-emerald-50"
+                >
+                  <div className="font-bold">{ing.nameVi}</div>
+                  <div className="text-[11px] text-muted">
+                    Kho: {room.traderInv[ing.id]} · +5 (${(room.systemPrices[ing.id] * 5).toFixed(1)})
+                  </div>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="lg:col-span-7 bg-white border-2 border-emerald-300 rounded-2xl p-4 space-y-3 text-xs">
+            <h3 className="font-extrabold text-emerald-900">Đơn hàng phát sinh từ Hệ thống</h3>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              {room.systemB2BOrders.map((ord) => {
+                const ing = INGREDIENT_LIST.find((i) => i.id === ord.ingredientId)!;
+                return (
+                  <div key={ord.id} className="p-3 rounded-xl border border-emerald-200 bg-emerald-50/40 space-y-1.5">
+                    <div className="font-extrabold">{ord.buyerName}</div>
+                    <div>
+                      Cần: <strong>{ord.qty}</strong> {ing.nameVi} @ <strong className="font-mono">${ord.offerPrice}</strong>
+                    </div>
+                    {ord.status === 'pending' ? (
+                      <button
+                        onClick={() => fulfillSystemB2B(ord.id)}
+                        disabled={room.traderInv[ord.ingredientId] < ord.qty}
+                        className="w-full py-1.5 rounded-lg bg-emerald-600 disabled:opacity-40 text-white font-bold"
+                      >
+                        Giao đơn (+${(ord.qty * ord.offerPrice).toFixed(1)})
+                      </button>
+                    ) : (
+                      <div className="text-emerald-700 font-bold">✓ Hoàn thành</div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* PHASE 3: SUMMARY */}
+      {room.phase === 'SUMMARY' && (
+        <div className="bg-white border-2 border-amber-300 rounded-2xl p-5 space-y-4">
+          <div className="flex items-center gap-2 font-extrabold text-lg text-ink">
+            <Trophy className="w-5 h-5 text-amber-500" /> Tổng kết Ngày {room.day} — So sánh 2 Vai trò
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+            <div className="bg-orange-50 border border-orange-300 rounded-xl p-4 space-y-1.5">
+              <div className="font-extrabold text-sm text-orange-900">🍲 Nhà hàng</div>
+              <div>Doanh thu: <strong className="font-mono">${room.dayStats.restRev.toFixed(2)}</strong></div>
+              <div>Chi phí nhập: <strong className="font-mono">${room.dayStats.restCost.toFixed(2)}</strong></div>
+              <div>Lợi nhuận: <strong className="font-mono text-emerald-700">${(room.dayStats.restRev - room.dayStats.restCost).toFixed(2)}</strong></div>
+              <div>Món đã bán: Bình dân {room.dayStats.served.everyday} · Cao cấp {room.dayStats.served.premium} · Đặc biệt {room.dayStats.served.top}</div>
+            </div>
+            <div className="bg-emerald-50 border border-emerald-300 rounded-xl p-4 space-y-1.5">
+              <div className="font-extrabold text-sm text-emerald-900">🚚 Tiểu thương</div>
+              <div>Doanh thu: <strong className="font-mono">${room.dayStats.traderRev.toFixed(2)}</strong></div>
+              <div>Chi phí nhập: <strong className="font-mono">${room.dayStats.traderCost.toFixed(2)}</strong></div>
+              <div>Lợi nhuận: <strong className="font-mono text-emerald-700">${(room.dayStats.traderRev - room.dayStats.traderCost).toFixed(2)}</strong></div>
+              <div>Đơn hệ thống hoàn thành: <strong>{room.dayStats.traderOrdersDone}</strong></div>
+            </div>
+          </div>
+          <button
+            onClick={nextDay}
+            className="w-full py-3 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-extrabold text-sm flex items-center justify-center gap-2"
+          >
+            Sang Ngày {room.day + 1} <ArrowRight className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
