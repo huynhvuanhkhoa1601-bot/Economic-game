@@ -23,6 +23,7 @@ import { HowToPlayModal, ScienceDrawer } from './components/SharedPanels';
 import { t, UI_COPY } from './i18n';
 import { LocalMarketEngine, type ActionDispatcher } from './localEngine';
 import { apiUrl, emitAck, IS_VERCEL_WITHOUT_BACKEND, socket } from './socket';
+import { TycoonGame } from './tycoon/TycoonGame';
 
 interface RoomInfoPreview {
   roomCode: string;
@@ -61,6 +62,7 @@ function saveStoredSession(session: StoredSession | null): void {
 }
 
 export function App() {
+  const [showMultiplayer, setShowMultiplayer] = useState(() => Boolean(new URLSearchParams(window.location.search).get('room')));
   const [lang, setLang] = useState<Language>('vi');
   const [scienceOpen, setScienceOpen] = useState(false);
   const [guideOpen, setGuideOpen] = useState(() => {
@@ -420,8 +422,18 @@ export function App() {
 
       {/* Main Content */}
       <main className="flex-1 pt-2">
-        {!snapshot ? (
+        {!showMultiplayer && !snapshot ? (
+          <TycoonGame onOpenMultiplayer={() => setShowMultiplayer(true)} />
+        ) : !snapshot ? (
           <div className="max-w-5xl mx-auto px-4 pb-12 space-y-6">
+            <div className="flex justify-start">
+              <button
+                onClick={() => setShowMultiplayer(false)}
+                className="px-3 py-1.5 rounded-xl bg-white/80 hover:bg-white border border-sand text-xs font-bold text-ink"
+              >
+                ← {lang === 'vi' ? 'Quay lại chế độ Tycoon (Chơi ngay)' : 'Back to Tycoon Mode'}
+              </button>
+            </div>
             {/* Compact Overview & Supply Chain Strip */}
             <div className="paper-card p-5 sm:p-6 space-y-4">
               <div>
